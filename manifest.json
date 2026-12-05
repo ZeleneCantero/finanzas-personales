@@ -2,7 +2,7 @@
   "name": "Finanzas 🐳",
   "short_name": "Finanzas",
   "description": "Finanzas personales: BBVA, MSI, inversión y meta del millón",
-  "start_url": "./index.html",
+  "start_url": "./index.html?v=pwa-real",
   "display": "standalone",
   "background_color": "#fff7fb",
   "theme_color": "#ec4899",

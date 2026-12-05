@@ -1,6 +1,6 @@
-const CACHE = "finanzas-v32";
+const CACHE = "finanzas-v33";
 const ASSETS = [
-  "./manifest.json",
+  "./manifest.json?v=pwa-real",
   "./icon.svg",
   "./vendor/chart.umd.min.js",
   "./vendor/jspdf.umd.min.js",
