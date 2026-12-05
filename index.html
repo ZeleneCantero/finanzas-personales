@@ -907,7 +907,7 @@ function demoSeedState(){
       deudaFilter:"pendientes", collapsed:{},
       q1Aq2:true, savedBaseAjustado:true, gastoMamaMigrado:true,
       msiNov2026:true, rendSemanasMigrado:true, rendCompuestoMigrado:true, rendBaseNov22:true,
-      aporteNov27:true, rendBaseNov27:true, rendBaseDic04:true
+      aporteNov27:true, rendBaseNov27:true, rendBaseDic04:true, fixSaldoDic04:true
     },
     retiros:[],
     user:{name:"Demo"}
@@ -3155,6 +3155,7 @@ function init(){
       if(sinUso){
         state.months=state.months.filter(x=>x.id!=="2026-12");
         if(state.current==="2026-12") state.current=(nov?"2026-11":(state.months[state.months.length-1]?.id||state.current));
+        recalibrarSaldoTotal(Number(state.config.saldoHoy)>0?state.config.saldoHoy:SALDO_HOY_PREDET);
       }
     }
     state.config.fixDic2026Auto2=true;
@@ -3269,6 +3270,15 @@ function init(){
     recalibrarSaldoTotal(SALDO_HOY_PREDET);
     state.config.rendBaseDic04=true;
   }
+  // Recalibración tras limpiar diciembre adelantado (evita total inflado/bajo).
+  if(!state.config.fixSaldoDic04){
+    state.config.saldoAyer=SALDO_AYER_PREDET;
+    state.config.saldoHoy=SALDO_HOY_PREDET;
+    state.config.rendFecha=REND_FECHA_PREDET;
+    state.months.forEach(m=>{ if(m.inversion) m.inversion.rendimiento=rendMensual(m); });
+    recalibrarSaldoTotal(SALDO_HOY_PREDET);
+    state.config.fixSaldoDic04=true;
+  }
   saveState();
   renderAll();
   // Si el aviso abrió la app con #seccion, muestra esa pestaña directo.
@@ -3307,7 +3317,7 @@ function init(){
   setInterval(()=>{ if(document.visibilityState==="visible") checkNotifications(); },60000);
 }
 init();
-if("serviceWorker" in navigator && !DEMO){ navigator.serviceWorker.register("sw-v2.js?v=29",{updateViaCache:"none"}).catch(()=>{}); }
+if("serviceWorker" in navigator && !DEMO){ navigator.serviceWorker.register("sw-v2.js?v=30",{updateViaCache:"none"}).catch(()=>{}); }
 </script>
 </body>
 </html>
