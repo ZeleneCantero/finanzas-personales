@@ -3144,6 +3144,21 @@ function init(){
     }
     state.config.fixDic2026Auto=true;
   }
+  // Antes del día 12 el corte no cambia: elimina diciembre creado por adelantado.
+  if(!state.config.fixDic2026Auto2){
+    const nowK=monthKey(new Date());
+    const nowDay=(new Date()).getDate();
+    if(nowK==="2026-12" && nowDay<12){
+      const bad=state.months.find(x=>x.id==="2026-12");
+      const nov=state.months.find(x=>x.id==="2026-11");
+      const sinUso=bad && !(bad.gasto?.mama?.items?.length) && !(bad.gasto?.yo?.items?.length);
+      if(sinUso){
+        state.months=state.months.filter(x=>x.id!=="2026-12");
+        if(state.current==="2026-12") state.current=(nov?"2026-11":(state.months[state.months.length-1]?.id||state.current));
+      }
+    }
+    state.config.fixDic2026Auto2=true;
+  }
   // la conexión se recupera cifrada del dispositivo (sin pedirla de nuevo)
   // migración única: todo el ahorro histórico pasa al depósito del día 29.
   // q1+q2 no cambia, así que el saldo sigue siendo exactamente el mismo.
@@ -3292,7 +3307,7 @@ function init(){
   setInterval(()=>{ if(document.visibilityState==="visible") checkNotifications(); },60000);
 }
 init();
-if("serviceWorker" in navigator && !DEMO){ navigator.serviceWorker.register("sw-v2.js?v=28",{updateViaCache:"none"}).catch(()=>{}); }
+if("serviceWorker" in navigator && !DEMO){ navigator.serviceWorker.register("sw-v2.js?v=29",{updateViaCache:"none"}).catch(()=>{}); }
 </script>
 </body>
 </html>
