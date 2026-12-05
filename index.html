@@ -1187,7 +1187,7 @@ function gastoTotal(m,who){
   const local=m.gasto[who].items.filter(x=>!x.tgId).reduce((s,x)=>s+x.monto, 0);
   if(who!=="yo") return local;
   // los /gasto de Telegram también son gasto personal
-  const tg=(state.tgGastos||[]).filter(x=>monthIdOf(x.fecha)===m.id).reduce((s,x)=>s+(Number(x.monto)||0),0);
+  const tg=(state.tgGastos||[]).filter(x=>gastoMesCorte(x.fecha,m.id)).reduce((s,x)=>s+(Number(x.monto)||0),0);
   return local+tg;
 }
 // Lo que le debe a mamá: solo movimientos, SIN iPhone, tele ni apoyo.
@@ -1487,7 +1487,7 @@ function renderGastos(){
   const all=[
     ...m.gasto.mama.items.filter(x=>!x.tgId).map(x=>({...x,who:"mama"})),
     ...m.gasto.yo.items.filter(x=>!x.tgId).map(x=>({...x,who:"yo"})),
-    ...(state.tgGastos||[]).filter(x=>monthIdOf(x.fecha)===m.id).map(x=>({id:x.id,tgGastoId:x.tgId,desc:x.desc,monto:x.monto,fecha:x.fecha,cat:x.cat||"Otro",who:"yo"}))
+    ...(state.tgGastos||[]).filter(x=>gastoMesCorte(x.fecha,m.id)).map(x=>({id:x.id,tgGastoId:x.tgId,desc:x.desc,monto:x.monto,fecha:x.fecha,cat:x.cat||"Otro",who:"yo"}))
   ].sort((a,b)=>new Date(b.fecha)-new Date(a.fecha));
   const glTotal=document.getElementById("gastoListTotal");
   if(glTotal) glTotal.textContent="$"+fmt(all.reduce((s,x)=>s+(Number(x.monto)||0),0));
@@ -2568,6 +2568,21 @@ function monthIdOf(dateStr){
   if(isNaN(d.getTime())) return null;
   return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0");
 }
+function monthIdCorte(dateStr){
+  const mid=monthIdOf(dateStr);
+  if(!mid) return null;
+  const d=new Date(dateStr); if(isNaN(d.getTime())) return mid;
+  // Corte día 12: los días 1-11 pertenecen al mes anterior.
+  if(d.getDate()<12){
+    const [y,mo]=mid.split("-").map(Number);
+    const prev=new Date(y,mo-2,1);
+    return prev.getFullYear()+"-"+String(prev.getMonth()+1).padStart(2,"0");
+  }
+  return mid;
+}
+function gastoMesCorte(dateStr, mesId){
+  return monthIdCorte(dateStr)===mesId;
+}
 function remOf(mv){ return Math.max(0,(Number(mv.amount)||0)-(Number(mv.paid)||0)); }
 function isIgnored(id){
   if(!state.config) state.config={};
@@ -2606,7 +2621,7 @@ function reconcileTelegram(ledger){
     if(mv.settled || rem<=0) return;
     if(isIgnored(mv.id)) return;
     if(state.months.some(mo=>mo.gasto.mama.items.some(it=>it.tgId===mv.id))) return;
-    const mid=monthIdOf(mv.date);
+    const mid=monthIdCorte(mv.date);
     const target=state.months.find(x=>x.id===mid) || currentMonth();
     const items=target.gasto.mama.items;
     const legacy=items.find(it=>!it.tgId && it.desc===mv.desc && Math.abs((Number(it.monto)||0)-rem)<0.004);
