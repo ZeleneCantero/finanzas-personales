@@ -659,8 +659,8 @@
 // Modo demo: ?demo=1 usa un almacén separado y NUNCA toca los datos reales
 // ni envía nada al bot de Telegram.
 const DEMO = new URLSearchParams(location.search).has("demo");
-const APP_VERSION = "v34";
-const SW_VERSION = "finanzas-v34";
+const APP_VERSION = "v35";
+const SW_VERSION = "finanzas-v35";
 const STORAGE_KEY = DEMO ? "finanzas_demo_v1" : "finanzas_v1";
 const META = 1000000;
 if(DEMO){
@@ -1462,6 +1462,13 @@ function renderCuentasMama(){
 
 function renderGastos(){
   const m=currentMonth();
+  if(!m) return;
+  if(!m.gasto) m.gasto={};
+  ["mama","yo"].forEach(who=>{
+    if(!m.gasto[who]) m.gasto[who]={budget:0,spent:0,items:[]};
+    if(!Array.isArray(m.gasto[who].items)) m.gasto[who].items=[];
+    if(m.gasto[who].budget==null) m.gasto[who].budget=0;
+  });
   const wrap=document.getElementById("gastoBars");
   wrap.innerHTML="";
   ["mama","yo"].forEach(who=>{
@@ -1519,13 +1526,22 @@ function renderGastos(){
   // estado de Telegram
   const gs=document.getElementById("gastoState");
   if(gs){
-    const tgCount=tgDeudas().length;
-    if(tgCount){
-      gs.textContent=`🔄 ${tgCount} gasto(s) vienen de Telegram · Se actualizan solos`;
-    } else if(state.config && state.config.botUrl && state.config.botToken){
-      gs.textContent="🔄 Conectado a Telegram · Sin movimientos pendientes importados";
+    const tgPers=(state.tgGastos||[]).length;
+    const tgHere=(state.tgGastos||[]).filter(x=>gastoMesCorte(x.fecha,m.id)).length;
+    if(tgPers && !tgHere){
+      const target=mesConGastosTg();
+      gs.innerHTML=`⚠️ Tienes ${tgPers} gasto(s) de Telegram guardados, pero en ${m.label} no cae ninguno.`+(target?` <button class="btn btn-ghost btn-sm" onclick="irAMesGastosTg()">Ver ${monthLabel(target)}</button>`:"");
     } else {
-      gs.textContent="⚠️ Telegram no conectado · Configura en Más → Telegram";
+      const tgCount=tgDeudas().length;
+      if(tgPers){
+        gs.textContent=`🔄 ${tgPers} gasto(s) de Telegram · ${tgHere} en este mes · Se actualizan solos`;
+      } else if(tgCount){
+        gs.textContent=`🔄 ${tgCount} gasto(s) vienen de Telegram · Se actualizan solos`;
+      } else if(state.config && state.config.botUrl && state.config.botToken){
+        gs.textContent="🔄 Conectado a Telegram · Sin movimientos pendientes importados";
+      } else {
+        gs.textContent="⚠️ Telegram no conectado · Configura en Más → Telegram";
+      }
     }
   }
 }
@@ -2592,6 +2608,24 @@ function monthIdCorte(dateStr){
 function gastoMesCorte(dateStr, mesId){
   return monthIdCorte(dateStr)===mesId;
 }
+// Mes (existente) donde caen los gastos de Telegram según el corte.
+function mesConGastosTg(){
+  const ids=[...new Set((state.tgGastos||[]).map(x=>monthIdCorte(x.fecha)))].filter(Boolean);
+  const present=ids.filter(k=>state.months.some(mm=>mm.id===k)).sort();
+  return present[present.length-1]||null;
+}
+// Si el mes visible no tiene gastos de Telegram pero otro sí, apunta a ese mes.
+function alinearMesConGastosTg(){
+  if(!(state.tgGastos||[]).length) return false;
+  if((state.tgGastos||[]).some(x=>gastoMesCorte(x.fecha,state.current))) return false;
+  const target=mesConGastosTg();
+  if(target && target!==state.current){ state.current=target; saveState(); return true; }
+  return false;
+}
+function irAMesGastosTg(){
+  const t=mesConGastosTg();
+  if(t && state.months.some(m=>m.id===t)){ state.current=t; saveState(); renderAll(); }
+}
 function remOf(mv){ return Math.max(0,(Number(mv.amount)||0)-(Number(mv.paid)||0)); }
 function isIgnored(id){
   if(!state.config) state.config={};
@@ -2811,6 +2845,7 @@ async function importFromBot(silent){
     }
     state.config.lastSync=Date.now();
     state.config.lastSyncError=null;
+    if(gres.added||gres.updated) alinearMesConGastosTg();
     saveState(); renderAll(); renderSyncStatus();
     if(!silent){
       const parts=[];
@@ -2875,6 +2910,7 @@ async function reimportarGastosTelegram(){
   saveState(); renderAll();
   toast("Reimportando gastos de Telegram…");
   await importFromBot(false).catch(()=>{});
+  alinearMesConGastosTg();
   renderAll();
 }
 
@@ -3368,7 +3404,7 @@ function init(){
   setInterval(()=>{ if(document.visibilityState==="visible") checkNotifications(); },60000);
 }
 init();
-if("serviceWorker" in navigator && !DEMO){ navigator.serviceWorker.register("sw-v2.js?v=34",{updateViaCache:"none"}).catch(()=>{}); }
+if("serviceWorker" in navigator && !DEMO){ navigator.serviceWorker.register("sw-v2.js?v=35",{updateViaCache:"none"}).catch(()=>{}); }
 </script>
 </body>
 </html>
