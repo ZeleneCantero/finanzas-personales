@@ -659,8 +659,8 @@
 // Modo demo: ?demo=1 usa un almacén separado y NUNCA toca los datos reales
 // ni envía nada al bot de Telegram.
 const DEMO = new URLSearchParams(location.search).has("demo");
-const APP_VERSION = "v35";
-const SW_VERSION = "finanzas-v35";
+const APP_VERSION = "v36";
+const SW_VERSION = "finanzas-v36";
 const STORAGE_KEY = DEMO ? "finanzas_demo_v1" : "finanzas_v1";
 const META = 1000000;
 if(DEMO){
@@ -712,6 +712,34 @@ function defaultMonth(k){
     savedSnapshot:0,
     created:new Date().toISOString()
   };
+}
+// Devuelve el mes `k`; si no existe lo crea heredando apoyo y presupuestos del
+// mes anterior más cercano. Solo avanza MSI/deuda cuando el anterior es el
+// inmediato, para no copiar datos históricos (2024) a meses recientes (2026).
+function ensureMesExiste(k){
+  let m=state.months.find(x=>x.id===k);
+  if(m) return m;
+  m=defaultMonth(k);
+  const [y,mo]=k.split("-").map(Number);
+  const prevId=monthKey(new Date(y,mo-2,1));
+  const prev=state.months.find(x=>x.id===prevId);
+  const ref=prev || state.months.slice().sort((a,b)=>a.id<b.id?1:-1)[0];
+  if(ref){
+    if(Number(ref.apoyo)>0) m.apoyo=Number(ref.apoyo);
+    if(ref.gasto?.mama && Number(ref.gasto.mama.budget)>0) m.gasto.mama.budget=Number(ref.gasto.mama.budget);
+    if(ref.gasto?.yo && Number(ref.gasto.yo.budget)>0) m.gasto.yo.budget=Number(ref.gasto.yo.budget);
+  }
+  if(prev){
+    m.msi=(prev.msi||[]).map(x=>{
+      const nx=Object.assign({},x,{id:uid(),pago:(Number(x.pago)||0)+1});
+      if(nx.pago>nx.total){ nx.pago=nx.total; nx.liquidado=true; }
+      return nx;
+    });
+    m.deudaMama=(prev.deudaMama||[]).map(x=>Object.assign({},x,{id:uid(),pago:Math.min(Number(x.total)||0,(Number(x.pago)||0)+1)}));
+  }
+  state.months.push(m);
+  state.months.sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
+  return m;
 }
 
 // seed data from user's 4 months
@@ -2608,18 +2636,39 @@ function monthIdCorte(dateStr){
 function gastoMesCorte(dateStr, mesId){
   return monthIdCorte(dateStr)===mesId;
 }
+// Mes al que pertenece hoy según el corte del día 12: del 1 al 11 seguimos en
+// el mes anterior; del 12 en adelante ya es el mes calendario.
+function mesCorteHoy(){
+  const hoy=new Date();
+  const k=monthKey(hoy);
+  if(hoy.getDate()>=12) return k;
+  const [y,mo]=k.split("-").map(Number);
+  return monthKey(new Date(y,mo-2,1));
+}
 // Mes (existente) donde caen los gastos de Telegram según el corte.
 function mesConGastosTg(){
   const ids=[...new Set((state.tgGastos||[]).map(x=>monthIdCorte(x.fecha)))].filter(Boolean);
   const present=ids.filter(k=>state.months.some(mm=>mm.id===k)).sort();
   return present[present.length-1]||null;
 }
+// Mes más reciente donde caen los gastos de Telegram, exista o no en la app.
+function mesDeGastosTg(){
+  const ids=[...new Set((state.tgGastos||[]).map(x=>monthIdCorte(x.fecha)))].filter(Boolean).sort();
+  return ids[ids.length-1]||null;
+}
 // Si el mes visible no tiene gastos de Telegram pero otro sí, apunta a ese mes.
 function alinearMesConGastosTg(){
   if(!(state.tgGastos||[]).length) return false;
   if((state.tgGastos||[]).some(x=>gastoMesCorte(x.fecha,state.current))) return false;
-  const target=mesConGastosTg();
-  if(target && target!==state.current){ state.current=target; saveState(); return true; }
+  const target=mesConGastosTg() || mesDeGastosTg();
+  if(target && target!==state.current){
+    const existia=state.months.some(m=>m.id===target);
+    ensureMesExiste(target);
+    state.current=target;
+    if(!existia) recalibrarSaldoTotal(Number(state.config?.saldoHoy)>0?Number(state.config.saldoHoy):SALDO_HOY_PREDET);
+    saveState();
+    return true;
+  }
   return false;
 }
 function irAMesGastosTg(){
@@ -2809,6 +2858,13 @@ function applySharedConfigFromBot(s){
       const vigente=Number.isInteger(actual)&&actual>=0&&actual<=23?actual:9;
       if(vigente!==h){ state.config.avisoHora=h; changes++; }
     }
+  }
+  // Tras reparar el mes activo, la primera sync del bot aplica su inversión y
+  // rendimiento; recalibramos una vez para que el total siga siendo el real.
+  if(state.config.fixMesActivoRecalibrar){
+    recalibrarSaldoTotal(Number(state.config.saldoHoy)>0?Number(state.config.saldoHoy):SALDO_HOY_PREDET);
+    state.config.fixMesActivoRecalibrar=false;
+    changes++;
   }
   state.config.msiNov2026=true;
   return changes;
@@ -3247,6 +3303,19 @@ function init(){
     }
     state.config.fixDic2026Auto2=true;
   }
+  // Migración única: el mes activo debe ser el del corte del día 12. Si el
+  // equipo se quedó en un mes viejo (p. ej. 2024) no veía los gastos de
+  // Telegram de noviembre 2026 ni el saldo real. Se crea el mes si falta.
+  if(!DEMO && !state.config.fixMesActivoCorte){
+    const target=mesCorteHoy();
+    ensureMesExiste(target);
+    state.current=target;
+    recalibrarSaldoTotal(SALDO_HOY_PREDET);
+    // La primera sincronización con el bot aplicará la inversión/rendimiento
+    // del mes; hay que recalibrar otra vez para no sumarlos dos veces.
+    state.config.fixMesActivoRecalibrar=true;
+    state.config.fixMesActivoCorte=true;
+  }
   // la conexión se recupera cifrada del dispositivo (sin pedirla de nuevo)
   // migración única: todo el ahorro histórico pasa al depósito del día 29.
   // q1+q2 no cambia, así que el saldo sigue siendo exactamente el mismo.
@@ -3404,7 +3473,7 @@ function init(){
   setInterval(()=>{ if(document.visibilityState==="visible") checkNotifications(); },60000);
 }
 init();
-if("serviceWorker" in navigator && !DEMO){ navigator.serviceWorker.register("sw-v2.js?v=35",{updateViaCache:"none"}).catch(()=>{}); }
+if("serviceWorker" in navigator && !DEMO){ navigator.serviceWorker.register("sw-v2.js?v=36",{updateViaCache:"none"}).catch(()=>{}); }
 </script>
 </body>
 </html>
