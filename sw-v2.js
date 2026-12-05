@@ -1,4 +1,4 @@
-const CACHE = "finanzas-v33";
+const CACHE = "finanzas-v34";
 const ASSETS = [
   "./manifest.json?v=pwa-real",
   "./icon.svg",
