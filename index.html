@@ -1041,7 +1041,14 @@ function rendSerieDias(m){
   const {ayer,hoy}=rendBase(), tasa=rendTasa();
   const gananciaReal=Math.round((hoy-ayer)*100)/100;
   let saldo=hoy;
-  if(m.id===obsMes && obsDia>=1 && obsDia<=dim) arr[obsDia-1]=gananciaReal;
+  if(m.id===obsMes && obsDia>=1 && obsDia<=dim){
+    if(obsMes!=="2026-11" && obsDia>1){
+      // Observación en un mes nuevo: rellena días 1..obsDia-1 para no dejar huecos.
+      let saldo0=ayer/Math.pow(1+tasa,obsDia-2);
+      for(let d=1; d<obsDia; d++){ const g=Math.round(saldo0*tasa*100)/100; arr[d-1]=g; saldo0=Math.round((saldo0+g)*100)/100; }
+    }
+    arr[obsDia-1]=gananciaReal;
+  }
   const desde=(m.id===obsMes)?obsDia+1:1;
   for(let d=desde;d<=dim;d++){
     const g=Math.round(saldo*tasa*100)/100;
