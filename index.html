@@ -907,7 +907,7 @@ function demoSeedState(){
       deudaFilter:"pendientes", collapsed:{},
       q1Aq2:true, savedBaseAjustado:true, gastoMamaMigrado:true,
       msiNov2026:true, rendSemanasMigrado:true, rendCompuestoMigrado:true, rendBaseNov22:true,
-      aporteNov27:true, rendBaseNov27:true
+      aporteNov27:true, rendBaseNov27:true, rendBaseDic04:true
     },
     retiros:[],
     user:{name:"Demo"}
@@ -921,7 +921,7 @@ function loadState(){
     const raw=localStorage.getItem(STORAGE_KEY);
     if(raw){ const s=JSON.parse(raw); if(s && s.months){ if(!Array.isArray(s.retiros)) s.retiros=[]; return s; } }
   }catch(e){}
-  return { months:seedMonths(), current:"2024-11", retiros:[], config:{minInv:23100,botUrl:"",botToken:"",savedBase:526953.06,deudaFilter:"pendientes",saldoAyer:526828.97,saldoHoy:526953.06,rendFecha:"2026-11-27"}, user:{name:"Yosseline"} };
+  return { months:seedMonths(), current:"2024-11", retiros:[], config:{minInv:23100,botUrl:"",botToken:"",savedBase:527819.11,deudaFilter:"pendientes",saldoAyer:527694.82,saldoHoy:527819.11,rendFecha:"2026-12-04"}, user:{name:"Yosseline"} };
 }
 function saveState(){
   // En demo nada se persiste: cada visita empieza limpia con los datos de prueba.
@@ -993,7 +993,7 @@ function normalizarInv(inv){
 // Guardamos la última observación real (saldo de ayer, saldo de hoy y su fecha).
 // Los saldos mostrados se derivan de ahí con interés compuesto, así que "ayer" y
 // "hoy" avanzan solos cada día sin volver a capturarlos.
-const SALDO_AYER_PREDET=526828.97, SALDO_HOY_PREDET=526953.06, REND_FECHA_PREDET="2026-11-27";
+const SALDO_AYER_PREDET=527694.82, SALDO_HOY_PREDET=527819.11, REND_FECHA_PREDET="2026-12-04";
 function rendBase(){
   const c=state.config||{};
   const ayer=Number(c.saldoAyer)>0?Number(c.saldoAyer):SALDO_AYER_PREDET;
@@ -3244,6 +3244,15 @@ function init(){
     state.months.forEach(m=>{ if(m.inversion) m.inversion.rendimiento=rendMensual(m); });
     recalibrarSaldoTotal(SALDO_HOY_PREDET);
     state.config.rendBaseNov27=true;
+  }
+  // Observación real del 04/12/2026: saldo real 527,819.11 (misma tasa).
+  if(!state.config.rendBaseDic04){
+    state.config.saldoAyer=SALDO_AYER_PREDET;
+    state.config.saldoHoy=SALDO_HOY_PREDET;
+    state.config.rendFecha=REND_FECHA_PREDET;
+    state.months.forEach(m=>{ if(m.inversion) m.inversion.rendimiento=rendMensual(m); });
+    recalibrarSaldoTotal(SALDO_HOY_PREDET);
+    state.config.rendBaseDic04=true;
   }
   saveState();
   renderAll();
