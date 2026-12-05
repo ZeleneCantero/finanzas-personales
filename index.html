@@ -3121,20 +3121,21 @@ function init(){
     createNewMonth();
   }
   if(!state.current || !state.months.find(m=>m.id===state.current)) state.current=state.months[state.months.length-1].id;
-  // Si el dispositivo no tiene el mes real, crear uno vacío y saltar a él.
-  const realK=monthKey(new Date());
-  if(!state.months.find(m=>m.id===realK)){
-    const nm=defaultMonth(realK);
-    const ult=state.months[state.months.length-1];
-    nm.apoyo=(ult&&ult.apoyo)||5000;
-    // heredar aportación y rendimiento del último mes conocido
-    if(ult && ult.inversion){
-      nm.inversion=normalizarInv(ult.inversion);
+  // Limpieza: un auto-create anterior pudo crear diciembre copiando la inversión
+  // de noviembre y forzar el mes actual, inflando el total y cortando el ciclo.
+  if(!state.config) state.config={};
+  if(!state.config.fixDic2026Auto){
+    const bad=state.months.find(x=>x.id==="2026-12");
+    const nov=state.months.find(x=>x.id==="2026-11");
+    const auto=bad && nov && (!bad.msi||bad.msi.length===0) && (!bad.deudaMama||bad.deudaMama.length===0)
+      && !(bad.gasto?.mama?.items?.length) && !(bad.gasto?.yo?.items?.length)
+      && Number(bad.inversion?.q2)===Number(nov.inversion?.q2)
+      && Number(bad.inversion?.q1)===0;
+    if(auto){
+      state.months=state.months.filter(x=>x.id!=="2026-12");
+      if(state.current==="2026-12") state.current="2026-11";
     }
-    nm.rendimientoSemanas=rendSemanasArray(nm);
-    nm.inversion.rendimiento=rendMensual(nm);
-    state.months.push(nm);
-    state.current=realK;
+    state.config.fixDic2026Auto=true;
   }
   // la conexión se recupera cifrada del dispositivo (sin pedirla de nuevo)
   // migración única: todo el ahorro histórico pasa al depósito del día 29.
