@@ -529,14 +529,21 @@
         <div style="font-size:12px;color:var(--muted);margin-top:6px">Se suma al ahorro de este mes y avanza la meta.</div>
       </div>
       <div class="card">
-        <h3>➖ Retirar del ahorro</h3>
+        <h3>➖ Retirar del fondo</h3>
         <div class="grid2" style="margin-bottom:6px">
           <input id="retiroMonto" type="number" inputmode="decimal" placeholder="Monto (ej: 5000)">
           <input id="retiroFecha" type="date">
         </div>
         <input id="retiroMotivo" placeholder="Motivo (ej: emergencia médica)" style="margin-bottom:6px">
-        <button class="btn" onclick="addRetiro()">Registrar retiro</button>
+        <div class="grid2" style="margin-bottom:6px">
+          <select id="retiroTipo">
+            <option value="rendimiento">Salió del rendimiento</option>
+            <option value="ahorro">Salió del ahorro</option>
+          </select>
+          <button class="btn" onclick="addRetiro()">Registrar retiro</button>
+        </div>
         <div style="font-size:12px;color:var(--muted);margin-top:6px">Baja el saldo del fondo sin cambiar la tasa de rendimiento.</div>
+        <div id="retirosResumen" style="font-size:12px;color:var(--muted);margin-top:8px"></div>
         <div id="retirosList" style="margin-top:10px"></div>
       </div>
       <div class="card">
@@ -659,8 +666,8 @@
 // Modo demo: ?demo=1 usa un almacén separado y NUNCA toca los datos reales
 // ni envía nada al bot de Telegram.
 const DEMO = new URLSearchParams(location.search).has("demo");
-const APP_VERSION = "v37";
-const SW_VERSION = "finanzas-v37";
+const APP_VERSION = "v38";
+const SW_VERSION = "finanzas-v38";
 const STORAGE_KEY = DEMO ? "finanzas_demo_v1" : "finanzas_v1";
 const META = 1000000;
 if(DEMO){
@@ -1924,26 +1931,38 @@ function aplicarNuevoSaldo(nuevoHoy,delta){
   if(cm) cm.rendimientoSemanas=rendSemanasArray(cm);
   recalibrarSaldoTotal(Math.round((totalAntes+delta)*100)/100);
 }
+function retiroTipoDe(r){
+  const t=String((r&&r.tipo)||"").toLowerCase();
+  if(t==="rendimiento") return "rendimiento";
+  if(t==="ahorro") return "ahorro";
+  // Compatibilidad: retiros antiguos (sin tipo) se consideran del ahorro.
+  return "ahorro";
+}
+function retiroTipoLabel(r){
+  return retiroTipoDe(r)==="ahorro"?"Ahorro":"Rendimiento";
+}
 function addRetiro(){
   const montoEl=document.getElementById("retiroMonto");
   const fechaEl=document.getElementById("retiroFecha");
   const motivoEl=document.getElementById("retiroMotivo");
+  const tipoEl=document.getElementById("retiroTipo");
   const monto=Math.round((parseFloat(montoEl&&montoEl.value)||0)*100)/100;
   const fecha=String((fechaEl&&fechaEl.value)||"").trim();
   const motivo=String((motivoEl&&motivoEl.value)||"").trim();
+  const tipo=retiroTipoDe({tipo:tipoEl&&tipoEl.value});
   if(!(monto>0)){ toast("Monto inválido"); return; }
   if(!/^\d{4}-\d{2}-\d{2}$/.test(fecha)){ toast("Elige la fecha del retiro"); return; }
   if(!motivo){ toast("Escribe el motivo del retiro"); return; }
   const nuevoHoy=Math.round((rendBase().hoy-monto)*100)/100;
   if(nuevoHoy<=0){ toast("El retiro supera el saldo disponible"); return; }
   if(!Array.isArray(state.retiros)) state.retiros=[];
-  state.retiros.push({id:uid(),fecha,monto,motivo});
+  state.retiros.push({id:uid(),fecha,monto,motivo,tipo});
   if(state.config) state.config.retirosIniciados=true;
   aplicarNuevoSaldo(nuevoHoy,-monto);
   if(montoEl) montoEl.value="";
   if(motivoEl) motivoEl.value="";
   saveState(); renderAll();
-  toast("Retiro de $"+fmt(monto)+" registrado");
+  toast("Retiro de $"+fmt(monto)+" ("+retiroTipoLabel({tipo})+") registrado");
   syncToBot(true).catch(()=>{});
 }
 function deleteRetiro(id){
@@ -1963,6 +1982,14 @@ function renderRetiros(){
   const fechaEl=document.getElementById("retiroFecha");
   if(fechaEl && !fechaEl.value) fechaEl.value=todayKey();
   const arr=Array.isArray(state.retiros)?state.retiros:[];
+  const resumen=document.getElementById("retirosResumen");
+  if(resumen){
+    const rend=arr.filter(x=>retiroTipoDe(x)==="rendimiento").reduce((s,x)=>s+(Number(x.monto)||0),0);
+    const ahorro=arr.filter(x=>retiroTipoDe(x)==="ahorro").reduce((s,x)=>s+(Number(x.monto)||0),0);
+    resumen.textContent=arr.length
+      ? ("Retirado del rendimiento: $"+fmt(rend)+" · del ahorro: $"+fmt(ahorro))
+      : "Puedes registrar retiros que salieron del rendimiento o del ahorro.";
+  }
   el.innerHTML="";
   if(!arr.length){
     const empty=document.createElement("div");
@@ -1983,7 +2010,11 @@ function renderRetiros(){
     const date=document.createElement("span");
     date.style.cssText="font-size:11px;color:var(--muted);margin-left:6px";
     date.textContent=r.fecha||"";
-    vals.appendChild(amount); vals.appendChild(date);
+    const tipo=document.createElement("span");
+    tipo.className="pill "+(retiroTipoDe(r)==="ahorro"?"pill-amber":"pill-green");
+    tipo.style.marginLeft="6px";
+    tipo.textContent=retiroTipoLabel(r);
+    vals.appendChild(amount); vals.appendChild(date); vals.appendChild(tipo);
     const motivo=document.createElement("div");
     motivo.style.cssText="font-size:12px;overflow:hidden;text-overflow:ellipsis";
     motivo.textContent=r.motivo||"";
@@ -2822,7 +2853,8 @@ function applySharedConfigFromBot(s){
   if(Array.isArray(s.retiros)){
     const next=s.retiros.map(x=>({
       id:String(x.id||uid()), fecha:String(x.fecha||""),
-      monto:Math.round((Number(x.monto)||0)*100)/100, motivo:String(x.motivo||"")
+      monto:Math.round((Number(x.monto)||0)*100)/100, motivo:String(x.motivo||""),
+      tipo:String(x.tipo||"").toLowerCase()==="ahorro"?"ahorro":"rendimiento"
     })).filter(x=>x.monto>0 && /^\d{4}-\d{2}-\d{2}$/.test(x.fecha));
     if(JSON.stringify(next)!==JSON.stringify(state.retiros||[])){
       state.retiros=next;
@@ -3482,7 +3514,7 @@ function init(){
   setInterval(()=>{ if(document.visibilityState==="visible") checkNotifications(); },60000);
 }
 init();
-if("serviceWorker" in navigator && !DEMO){ navigator.serviceWorker.register("sw-v2.js?v=37",{updateViaCache:"none"}).catch(()=>{}); }
+if("serviceWorker" in navigator && !DEMO){ navigator.serviceWorker.register("sw-v2.js?v=38",{updateViaCache:"none"}).catch(()=>{}); }
 </script>
 </body>
 </html>
