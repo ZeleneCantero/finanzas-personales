@@ -666,8 +666,8 @@
 // Modo demo: ?demo=1 usa un almacén separado y NUNCA toca los datos reales
 // ni envía nada al bot de Telegram.
 const DEMO = new URLSearchParams(location.search).has("demo");
-const APP_VERSION = "v39";
-const SW_VERSION = "finanzas-v39";
+const APP_VERSION = "v40";
+const SW_VERSION = "finanzas-v40";
 const STORAGE_KEY = DEMO ? "finanzas_demo_v1" : "finanzas_v1";
 const META = 1000000;
 if(DEMO){
@@ -2841,12 +2841,15 @@ function applySharedConfigFromBot(s){
     const v=Number(gastoYoRaw)||0;
     if(mm.gasto && mm.gasto.yo && v>0 && (Number(mm.gasto.yo.budget)||0)!==v){ mm.gasto.yo.budget=v; changes++; }
   }
-  if(s.inversion && (s.inversion.q1!=null || s.inversion.q2!=null || s.inversion.rendimiento!=null)){
+  // Inversión/rendSemanas son del mes (msiMonth). No aplicar si el bot trae
+  // datos de otro mes, para no contaminar un mes nuevo en el rollover.
+  const invMesOk = !s.msiMonth || String(s.msiMonth)===String(mm.id);
+  if(invMesOk && s.inversion && (s.inversion.q1!=null || s.inversion.q2!=null || s.inversion.rendimiento!=null)){
     const inv=normalizarInv(s.inversion);
     const cur=normalizarInv(mm.inversion||{});
     if(JSON.stringify(inv)!==JSON.stringify(cur)){ mm.inversion=inv; changes++; }
   }
-  if(Array.isArray(s.rendSemanas) && s.rendSemanas.length){
+  if(invMesOk && Array.isArray(s.rendSemanas) && s.rendSemanas.length){
     const next=s.rendSemanas.map(x=>Number(x)||0);
     if(JSON.stringify(next)!==JSON.stringify(mm.rendimientoSemanas||[])){ mm.rendimientoSemanas=next; changes++; }
   }
@@ -3348,6 +3351,28 @@ function init(){
     state.config.fixMesActivoRecalibrar=true;
     state.config.fixMesActivoCorte=true;
   }
+  // Rollover natural por corte (día 12): al entrar al nuevo ciclo crea el mes
+  // y lo selecciona una sola vez. No pisa si el usuario navega a otro mes.
+  if(!DEMO){
+    const corte=mesCorteHoy();
+    const [cy,cm]=corte.split("-").map(Number);
+    const prevCorte=monthKey(new Date(cy,cm-2,1));
+    const flag="rollover_"+corte;
+    const cur=state.current;
+    if(!state.config[flag] && (cur===prevCorte || !state.months.find(m=>m.id===cur))){
+      const existed=!!state.months.find(m=>m.id===corte);
+      ensureMesExiste(corte);
+      if(!existed){
+        const nm=state.months.find(m=>m.id===corte);
+        if(nm){ nm.rendimientoSemanas=rendSemanasArray(nm); nm.inversion.rendimiento=rendMensual(nm); }
+      }
+      state.current=corte;
+      state.config[flag]=true;
+    } else if(state.months.find(m=>m.id===corte)){
+      // El mes del corte ya existe (rollover ya ocurrió); no forzar navegación.
+      state.config[flag]=true;
+    }
+  }
   // la conexión se recupera cifrada del dispositivo (sin pedirla de nuevo)
   // migración única: todo el ahorro histórico pasa al depósito del día 29.
   // q1+q2 no cambia, así que el saldo sigue siendo exactamente el mismo.
@@ -3523,7 +3548,7 @@ function init(){
   setInterval(()=>{ if(document.visibilityState==="visible") checkNotifications(); },60000);
 }
 init();
-if("serviceWorker" in navigator && !DEMO){ navigator.serviceWorker.register("sw-v2.js?v=39",{updateViaCache:"none"}).catch(()=>{}); }
+if("serviceWorker" in navigator && !DEMO){ navigator.serviceWorker.register("sw-v2.js?v=40",{updateViaCache:"none"}).catch(()=>{}); }
 </script>
 </body>
 </html>
