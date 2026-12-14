@@ -666,8 +666,8 @@
 // Modo demo: ?demo=1 usa un almacén separado y NUNCA toca los datos reales
 // ni envía nada al bot de Telegram.
 const DEMO = new URLSearchParams(location.search).has("demo");
-const APP_VERSION = "v41";
-const SW_VERSION = "finanzas-v41";
+const APP_VERSION = "v42";
+const SW_VERSION = "finanzas-v42";
 const STORAGE_KEY = DEMO ? "finanzas_demo_v1" : "finanzas_v1";
 const META = 1000000;
 if(DEMO){
@@ -1394,9 +1394,12 @@ function renderDeudas(){
 // ---------- Debo / Me deben / Cuentas con mamá ----------
 // Los movimientos que vienen de Telegram son deudas entre Zelene y mamá.
 // "dir" lo calcula el bot: me_deben (mamá le debe) o debo (ella le debe).
-function tgDeudas(){
+// mesId opcional: si se indica, solo devuelve los de ese mes (para que al
+// cambiar de mes el listado empiece en cero). Sin mesId devuelve todos.
+function tgDeudas(mesId){
   const out=[];
   state.months.forEach(mo=>{
+    if(mesId && mo.id!==mesId) return;
     (mo.gasto?.mama?.items||[]).forEach(it=>{
       if(it.tgId) out.push({...it, mesId:mo.id, mesLabel:mo.label});
     });
@@ -1409,7 +1412,8 @@ function mamaMsiPend(){
   return (m.deudaMama||[]).filter(x=>!(x.pago>=x.total) && !x.liquidado).map(x=>({...x,esMsi:true}));
 }
 function cuentasMama(){
-  const items=tgDeudas();
+  const m=currentMonth();
+  const items=tgDeudas(m&&m.id); // solo movimientos del mes seleccionado
   const meDeben=items.filter(x=>dirDeuda(x)==="me_deben");
   const deboMov=items.filter(x=>dirDeuda(x)==="debo");
   const msi=mamaMsiPend();
@@ -1418,7 +1422,6 @@ function cuentasMama(){
   const totalMsi=suma(msi);
   const totalDeboMov=suma(deboMov);
   const totalDebo=totalDeboMov+totalMsi;
-  const m=currentMonth();
   const apoyo=Number(m.apoyo)||0;
   const neto=totalDebo+apoyo-totalMeDeben;
   return {meDeben,deboMov,msi,totalMeDeben,totalDebo,totalDeboMov,totalMsi,apoyo,neto};
@@ -1567,11 +1570,11 @@ function renderGastos(){
       const target=mesConGastosTg();
       gs.innerHTML=`⚠️ Tienes ${tgPers} gasto(s) de Telegram guardados, pero en ${m.label} no cae ninguno.`+(target?` <button class="btn btn-ghost btn-sm" onclick="irAMesGastosTg()">Ver ${monthLabel(target)}</button>`:"");
     } else {
-      const tgCount=tgDeudas().length;
+      const tgCount=tgDeudas(m.id).length;
       if(tgPers){
         gs.textContent=`🔄 ${tgPers} gasto(s) de Telegram · ${tgHere} en este mes · Se actualizan solos`;
       } else if(tgCount){
-        gs.textContent=`🔄 ${tgCount} gasto(s) vienen de Telegram · Se actualizan solos`;
+        gs.textContent=`🔄 ${tgCount} movimiento(s) con mamá en este mes · Se actualizan solos`;
       } else if(state.config && state.config.botUrl && state.config.botToken){
         gs.textContent="🔄 Conectado a Telegram · Sin movimientos pendientes importados";
       } else {
@@ -3549,7 +3552,7 @@ function init(){
   setInterval(()=>{ if(document.visibilityState==="visible") checkNotifications(); },60000);
 }
 init();
-if("serviceWorker" in navigator && !DEMO){ navigator.serviceWorker.register("sw-v2.js?v=41",{updateViaCache:"none"}).catch(()=>{}); }
+if("serviceWorker" in navigator && !DEMO){ navigator.serviceWorker.register("sw-v2.js?v=42",{updateViaCache:"none"}).catch(()=>{}); }
 </script>
 </body>
 </html>
