@@ -666,8 +666,8 @@
 // Modo demo: ?demo=1 usa un almacén separado y NUNCA toca los datos reales
 // ni envía nada al bot de Telegram.
 const DEMO = new URLSearchParams(location.search).has("demo");
-const APP_VERSION = "v40";
-const SW_VERSION = "finanzas-v40";
+const APP_VERSION = "v41";
+const SW_VERSION = "finanzas-v41";
 const STORAGE_KEY = DEMO ? "finanzas_demo_v1" : "finanzas_v1";
 const META = 1000000;
 if(DEMO){
@@ -2818,11 +2818,12 @@ function applySharedConfigFromBot(s){
   const mm=syncMonth();
   if(!mm) return 0;
   let changes=0;
-  if(Array.isArray(s.msi) && s.msi.length){
+  const mesOk = !s.msiMonth || String(s.msiMonth)===String(mm.id);
+  if(mesOk && Array.isArray(s.msi) && s.msi.length){
     const next=s.msi.map(x=>({id:x.id||uid(),tarjeta:x.tarjeta||"",desc:x.desc||"",monto:Number(x.monto)||0,total:Number(x.total)||0,pago:Number(x.pago)||0,...(x.liquidado?{liquidado:true}:{})}));
     if(normShared(next)!==normShared(mm.msi)){ mm.msi=next; changes++; }
   }
-  if(Array.isArray(s.mamaAccount) && s.mamaAccount.length){
+  if(mesOk && Array.isArray(s.mamaAccount) && s.mamaAccount.length){
     const next=s.mamaAccount.map(x=>({id:x.id||uid(),desc:x.desc||"",monto:Number(x.monto)||0,total:Number(x.total)||0,pago:Number(x.pago)||0,...(x.liquidado?{liquidado:true}:{})}));
     if(normShared(next)!==normShared(mm.deudaMama)){ mm.deudaMama=next; changes++; }
   }
@@ -3548,7 +3549,7 @@ function init(){
   setInterval(()=>{ if(document.visibilityState==="visible") checkNotifications(); },60000);
 }
 init();
-if("serviceWorker" in navigator && !DEMO){ navigator.serviceWorker.register("sw-v2.js?v=40",{updateViaCache:"none"}).catch(()=>{}); }
+if("serviceWorker" in navigator && !DEMO){ navigator.serviceWorker.register("sw-v2.js?v=41",{updateViaCache:"none"}).catch(()=>{}); }
 </script>
 </body>
 </html>
