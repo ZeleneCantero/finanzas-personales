@@ -666,8 +666,8 @@
 // Modo demo: ?demo=1 usa un almacén separado y NUNCA toca los datos reales
 // ni envía nada al bot de Telegram.
 const DEMO = new URLSearchParams(location.search).has("demo");
-const APP_VERSION = "v38";
-const SW_VERSION = "finanzas-v38";
+const APP_VERSION = "v39";
+const SW_VERSION = "finanzas-v39";
 const STORAGE_KEY = DEMO ? "finanzas_demo_v1" : "finanzas_v1";
 const META = 1000000;
 if(DEMO){
@@ -960,7 +960,7 @@ function loadState(){
     const raw=localStorage.getItem(STORAGE_KEY);
     if(raw){ const s=JSON.parse(raw); if(s && s.months){ if(!Array.isArray(s.retiros)) s.retiros=[]; return s; } }
   }catch(e){}
-  return { months:seedMonths(), current:"2024-11", retiros:[], config:{minInv:23100,botUrl:"",botToken:"",savedBase:528187.65,deudaFilter:"pendientes",saldoAyer:528067.78,saldoHoy:528187.65,rendFecha:"2026-12-07"}, user:{name:"Yosseline"} };
+  return { months:seedMonths(), current:"2024-11", retiros:[], config:{minInv:23100,botUrl:"",botToken:"",savedBase:539424.82,deudaFilter:"pendientes",saldoAyer:539302.40,saldoHoy:539424.82,rendFecha:"2026-12-14"}, user:{name:"Yosseline"} };
 }
 function saveState(){
   // En demo nada se persiste: cada visita empieza limpia con los datos de prueba.
@@ -1032,7 +1032,7 @@ function normalizarInv(inv){
 // Guardamos la última observación real (saldo de ayer, saldo de hoy y su fecha).
 // Los saldos mostrados se derivan de ahí con interés compuesto, así que "ayer" y
 // "hoy" avanzan solos cada día sin volver a capturarlos.
-const SALDO_AYER_PREDET=528067.78, SALDO_HOY_PREDET=528187.65, REND_FECHA_PREDET="2026-12-07";
+const SALDO_AYER_PREDET=539302.40, SALDO_HOY_PREDET=539424.82, REND_FECHA_PREDET="2026-12-14";
 function rendBase(){
   const c=state.config||{};
   const ayer=Number(c.saldoAyer)>0?Number(c.saldoAyer):SALDO_AYER_PREDET;
@@ -3469,12 +3469,21 @@ function init(){
   }
   // Observación real del 07/12/2026: ajuste de saldo/rendimiento diario.
   if(!state.config.fixRendBaseDic07){
+    state.config.saldoAyer=528067.78;
+    state.config.saldoHoy=528187.65;
+    state.config.rendFecha="2026-12-07";
+    state.months.forEach(m=>{ if(m.inversion) m.inversion.rendimiento=rendMensual(m); });
+    recalibrarSaldoTotal(528187.65);
+    state.config.fixRendBaseDic07=true;
+  }
+  // Observación real del 14/12/2026: saldo actual de inversión.
+  if(!state.config.fixRendBaseDic14){
     state.config.saldoAyer=SALDO_AYER_PREDET;
     state.config.saldoHoy=SALDO_HOY_PREDET;
     state.config.rendFecha=REND_FECHA_PREDET;
     state.months.forEach(m=>{ if(m.inversion) m.inversion.rendimiento=rendMensual(m); });
     recalibrarSaldoTotal(SALDO_HOY_PREDET);
-    state.config.fixRendBaseDic07=true;
+    state.config.fixRendBaseDic14=true;
   }
   saveState();
   renderAll();
@@ -3514,7 +3523,7 @@ function init(){
   setInterval(()=>{ if(document.visibilityState==="visible") checkNotifications(); },60000);
 }
 init();
-if("serviceWorker" in navigator && !DEMO){ navigator.serviceWorker.register("sw-v2.js?v=38",{updateViaCache:"none"}).catch(()=>{}); }
+if("serviceWorker" in navigator && !DEMO){ navigator.serviceWorker.register("sw-v2.js?v=39",{updateViaCache:"none"}).catch(()=>{}); }
 </script>
 </body>
 </html>
