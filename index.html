@@ -666,8 +666,8 @@
 // Modo demo: ?demo=1 usa un almacén separado y NUNCA toca los datos reales
 // ni envía nada al bot de Telegram.
 const DEMO = new URLSearchParams(location.search).has("demo");
-const APP_VERSION = "v42";
-const SW_VERSION = "finanzas-v42";
+const APP_VERSION = "v43";
+const SW_VERSION = "finanzas-v43";
 const STORAGE_KEY = DEMO ? "finanzas_demo_v1" : "finanzas_v1";
 const META = 1000000;
 if(DEMO){
@@ -2164,7 +2164,7 @@ function openMsiModal(){
     <select id="mTarjeta" style="margin-bottom:6px"><option>BBVA</option><option>Mifel</option><option>MercadoPago</option></select>
     <input id="mDesc" placeholder="Descripción" style="margin-bottom:6px">
     <input id="mMonto" type="number" placeholder="Monto mensual" style="margin-bottom:6px">
-    <div class="grid2" style="margin-bottom:6px"><input id="mPago" type="number" placeholder="Pago actual"><input id="mTotal" type="number" placeholder="Total pagos"></div>
+    <div class="grid2" style="margin-bottom:6px"><input id="mPago" type="number" min="0" placeholder="Pago actual (0 si ninguno)"><input id="mTotal" type="number" min="1" placeholder="Total pagos"></div>
     <div class="grid2"><button class="btn" onclick="saveMsi()">Guardar</button><button class="btn btn-ghost" onclick="closeModal()">Cancelar</button></div>`;
   openModal(html);
 }
@@ -2172,11 +2172,12 @@ function saveMsi(){
   const tarjeta=document.getElementById("mTarjeta").value;
   const desc=document.getElementById("mDesc").value.trim();
   const monto=parseFloat(document.getElementById("mMonto").value);
-  const pago=parseInt(document.getElementById("mPago").value);
-  const total=parseInt(document.getElementById("mTotal").value);
+  const pagoRaw=document.getElementById("mPago").value.trim();
+  const pago=pagoRaw===""?0:parseInt(pagoRaw,10);
+  const total=parseInt(document.getElementById("mTotal").value,10);
   if(!desc){toast("Falta la descripción");return;}
   if(isNaN(monto)||monto<=0){toast("Monto inválido");return;}
-  if(isNaN(pago)||pago<1){toast("Pago actual inválido");return;}
+  if(isNaN(pago)||pago<0){toast("Pago actual inválido");return;}
   if(isNaN(total)||total<1){toast("Total de pagos inválido");return;}
   if(pago>total){toast("El pago actual no puede ser mayor al total");return;}
   const m=currentMonth();
@@ -3552,7 +3553,7 @@ function init(){
   setInterval(()=>{ if(document.visibilityState==="visible") checkNotifications(); },60000);
 }
 init();
-if("serviceWorker" in navigator && !DEMO){ navigator.serviceWorker.register("sw-v2.js?v=42",{updateViaCache:"none"}).catch(()=>{}); }
+if("serviceWorker" in navigator && !DEMO){ navigator.serviceWorker.register("sw-v2.js?v=43",{updateViaCache:"none"}).catch(()=>{}); }
 </script>
 </body>
 </html>
