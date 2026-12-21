@@ -666,7 +666,7 @@
 // Modo demo: ?demo=1 usa un almacén separado y NUNCA toca los datos reales
 // ni envía nada al bot de Telegram.
 const DEMO = new URLSearchParams(location.search).has("demo");
-const APP_VERSION = "v45";
+const APP_VERSION = "v46";
 const SW_VERSION = "finanzas-v43";
 const STORAGE_KEY = DEMO ? "finanzas_demo_v1" : "finanzas_v1";
 const META = 1000000;
@@ -960,7 +960,7 @@ function loadState(){
     const raw=localStorage.getItem(STORAGE_KEY);
     if(raw){ const s=JSON.parse(raw); if(s && s.months){ if(!Array.isArray(s.retiros)) s.retiros=[]; return s; } }
   }catch(e){}
-  return { months:seedMonths(), current:"2024-11", retiros:[], config:{minInv:23100,botUrl:"",botToken:"",savedBase:539804.69,deudaFilter:"pendientes",saldoAyer:539678.36,saldoHoy:539804.69,rendFecha:"2026-12-17"}, user:{name:"Yosseline"} };
+  return { months:seedMonths(), current:"2024-11", retiros:[], config:{minInv:23100,botUrl:"",botToken:"",savedBase:539803.69,deudaFilter:"pendientes",saldoAyer:539678.36,saldoHoy:539803.69,rendFecha:"2026-12-17"}, user:{name:"Yosseline"} };
 }
 function saveState(){
   // En demo nada se persiste: cada visita empieza limpia con los datos de prueba.
@@ -1032,7 +1032,7 @@ function normalizarInv(inv){
 // Guardamos la última observación real (saldo de ayer, saldo de hoy y su fecha).
 // Los saldos mostrados se derivan de ahí con interés compuesto, así que "ayer" y
 // "hoy" avanzan solos cada día sin volver a capturarlos.
-const SALDO_AYER_PREDET=539678.36, SALDO_HOY_PREDET=539804.69, REND_FECHA_PREDET="2026-12-17";
+const SALDO_AYER_PREDET=539678.36, SALDO_HOY_PREDET=539803.69, REND_FECHA_PREDET="2026-12-17";
 function rendBase(){
   const c=state.config||{};
   const ayer=Number(c.saldoAyer)>0?Number(c.saldoAyer):SALDO_AYER_PREDET;
@@ -3526,12 +3526,21 @@ function init(){
   }
   // Observación real 17/12/2026: ayer 539,678.36 / hoy 539,804.69.
   if(!state.config.fixRendBaseDic17){
+    state.config.saldoAyer=539678.36;
+    state.config.saldoHoy=539804.69;
+    state.config.rendFecha="2026-12-17";
+    state.months.forEach(m=>{ if(m.inversion) m.inversion.rendimiento=rendMensual(m); });
+    recalibrarSaldoTotal(539804.69);
+    state.config.fixRendBaseDic17=true;
+  }
+  // Ajuste 21/12/2026: -$1/día (5 días de más) => $125.33/día.
+  if(!state.config.fixRendBaseDic17b){
     state.config.saldoAyer=SALDO_AYER_PREDET;
     state.config.saldoHoy=SALDO_HOY_PREDET;
     state.config.rendFecha=REND_FECHA_PREDET;
     state.months.forEach(m=>{ if(m.inversion) m.inversion.rendimiento=rendMensual(m); });
     recalibrarSaldoTotal(SALDO_HOY_PREDET);
-    state.config.fixRendBaseDic17=true;
+    state.config.fixRendBaseDic17b=true;
   }
   saveState();
   renderAll();
