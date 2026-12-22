@@ -401,6 +401,15 @@
         </div>
       </div>
       <div class="card">
+        <h3 class="collapse-head" onclick="toggleSec('secMamaMeDebeMsi')">🟢 MSI que mamá me debe <span class="caret">▾</span></h3>
+        <div class="collapse-body" data-key="secMamaMeDebeMsi">
+          <div style="font-size:11px;color:var(--muted);margin-bottom:8px">Compras a meses que mamá te va pagando.</div>
+          <div id="mamaMeDebeList"></div>
+          <div class="row" style="font-weight:700;border-top:1px solid var(--line);padding-top:6px;margin-top:4px"><span>Total pendiente que me debe</span><span id="mamaMeDebeMsiTotal">$0</span></div>
+          <button class="btn btn-ghost btn-sm" style="margin-top:8px" onclick="openMamaMeDebeModal()">+ Agregar MSI</button>
+        </div>
+      </div>
+      <div class="card">
         <h3 class="collapse-head" onclick="toggleSec('secApoyo')">📌 Apoyo fijo <span class="caret">▾</span></h3>
         <div class="collapse-body" data-key="secApoyo">
           <div class="row"><span>Apoyo mensual</span><input type="number" id="apoyoInput" style="width:120px" onchange="setApoyo(this.value)"></div>
@@ -714,8 +723,8 @@
 // Modo demo: ?demo=1 usa un almacén separado y NUNCA toca los datos reales
 // ni envía nada al bot de Telegram.
 const DEMO = new URLSearchParams(location.search).has("demo");
-const APP_VERSION = "v52";
-const SW_VERSION = "finanzas-v52";
+const APP_VERSION = "v53";
+const SW_VERSION = "finanzas-v53";
 const STORAGE_KEY = DEMO ? "finanzas_demo_v1" : "finanzas_v1";
 const META = 1000000;
 if(DEMO){
@@ -760,7 +769,7 @@ function todayKey(){ const d=new Date(); return d.getFullYear()+"-"+String(d.get
 function defaultMonth(k){
   return {
     id:k, label:monthLabel(k),
-    msi:[], deudaMama:[], apoyo:5000,
+    msi:[], deudaMama:[], msiMamaMeDebe:[], apoyo:5000,
     gasto:{ mama:{budget:3000,spent:0,items:[]}, yo:{budget:1000,spent:0,items:[]} },
     inversion:{ q1:0, q2:0, rendimiento:0 },
     rendimientoSemanas:[],
@@ -791,6 +800,11 @@ function ensureMesExiste(k){
       return nx;
     });
     m.deudaMama=(prev.deudaMama||[]).map(x=>Object.assign({},x,{id:uid(),pago:Math.min(Number(x.total)||0,(Number(x.pago)||0)+1)}));
+    m.msiMamaMeDebe=(prev.msiMamaMeDebe||[]).map(x=>{
+      const nx=Object.assign({},x,{id:uid(),pago:Math.min(Number(x.total)||0,(Number(x.pago)||0)+1)});
+      if(nx.pago>nx.total){ nx.pago=nx.total; nx.liquidado=true; }
+      return nx;
+    });
   }
   state.months.push(m);
   state.months.sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
@@ -1006,7 +1020,14 @@ function loadState(){
   if(DEMO) return demoSeedState();
   try{
     const raw=localStorage.getItem(STORAGE_KEY);
-    if(raw){ const s=JSON.parse(raw); if(s && s.months){ if(!Array.isArray(s.retiros)) s.retiros=[]; return s; } }
+    if(raw){
+      const s=JSON.parse(raw);
+      if(s && s.months){
+        if(!Array.isArray(s.retiros)) s.retiros=[];
+        (s.months||[]).forEach(m=>{ if(m && !Array.isArray(m.msiMamaMeDebe)) m.msiMamaMeDebe=[]; });
+        return s;
+      }
+    }
   }catch(e){}
   return { months:seedMonths(), current:"2024-11", retiros:[], config:{minInv:23100,botUrl:"",botToken:"",savedBase:540305.07,deudaFilter:"pendientes",saldoAyer:540179.68,saldoHoy:540305.07,rendFecha:"2026-12-21"}, user:{name:"Yosseline"} };
 }
@@ -1270,6 +1291,9 @@ function msiPendTotal(m){
 function msiMamaPendTotal(m){
   return ((m&&m.deudaMama)||[]).filter(x=>!(x.pago>=x.total)&&!x.liquidado).reduce((s,x)=>s+(Number(x.monto)||0),0);
 }
+function msiMamaMeDebePendTotal(m){
+  return ((m&&m.msiMamaMeDebe)||[]).filter(x=>!(x.pago>=x.total)&&!x.liquidado).reduce((s,x)=>s+(Number(x.monto)||0),0);
+}
 function fijosTotal(m){
   return msiPendTotal(m)+msiMamaPendTotal(m)+(Number(m.apoyo)||0);
 }
@@ -1363,6 +1387,7 @@ function renderCompare(id, prev, cur, higherIsBad){
 
 function renderDeudas(){
   const m=currentMonth();
+  if(!Array.isArray(m.msiMamaMeDebe)) m.msiMamaMeDebe=[];
   const filter=(state.config && state.config.deudaFilter) || "pendientes";
   // highlight active filter button
   ["pendientes","liquidados","todos"].forEach(f=>{
@@ -1441,6 +1466,32 @@ function renderDeudas(){
   if(!m.deudaMama.length) ml.innerHTML=emptyState("👩","Aún no hay deudas con mamá en este mes.");
   else if(!filtrar(m.deudaMama).length) ml.innerHTML=emptyState("🔍",q?'No hay movimientos que coincidan con «'+esc(q)+'».':'No hay movimientos con este filtro.');
   document.getElementById("mamaTotal").textContent="$"+fmt(total);
+
+  // MSI que mamá me debe
+  const mml=document.getElementById("mamaMeDebeList");
+  if(mml){
+    mml.innerHTML=""; mml.classList.add("stagger");
+    const items=filtrar(m.msiMamaMeDebe||[]);
+    items.forEach((item,i)=>{
+      const pct=item.total?Math.min(100,(item.pago/item.total)*100):0;
+      const done=item.pago>=item.total || item.liquidado;
+      const div=document.createElement("div");
+      div.className="msi-item"; div.style.animationDelay=(i*35)+"ms";
+      div.innerHTML=`
+        <div class="msi-head">
+          <div><div class="msi-desc">${item.desc}</div><div class="msi-tarjeta">Mamá me debe</div></div>
+          <div style="text-align:right"><div style="font-weight:700">$${fmt(item.monto)}</div><span class="pill ${done?'pill-green':'pill-amber'}">${done?'Liquidado':fmtI(item.pago)+' de '+fmtI(item.total)}</span></div>
+        </div>
+        <div class="msi-progress"><div class="msi-fill" style="width:${pct}%;background:var(--green)"></div></div>
+        <div class="msi-foot"><span>${pct.toFixed(0)}%</span><div style="display:flex;gap:6px"><button class="btn btn-ghost btn-sm" onclick="advanceMamaMeDebe('${item.id}')">+1 pago</button><button class="btn btn-danger btn-sm" onclick="delMamaMeDebe('${item.id}')">🗑</button></div></div>
+      `;
+      mml.appendChild(div);
+    });
+    if(!(m.msiMamaMeDebe||[]).length) mml.innerHTML=emptyState("🟢","Aún no hay MSI que mamá te deba.");
+    else if(!items.length) mml.innerHTML=emptyState("🔍",q?'No hay MSI que coincidan con «'+esc(q)+'».':'No hay MSI con este filtro.');
+    const mtot=document.getElementById("mamaMeDebeMsiTotal");
+    if(mtot) mtot.textContent="$"+fmt(msiMamaMeDebePendTotal(m));
+  }
 }
 
 // ---------- Debo / Me deben / Cuentas con mamá ----------
@@ -1469,24 +1520,29 @@ function cuentasMama(){
   const meDeben=items.filter(x=>dirDeuda(x)==="me_deben");
   const deboMov=items.filter(x=>dirDeuda(x)==="debo");
   const msi=mamaMsiPend();
+  const msiMeDebe=((m&&m.msiMamaMeDebe)||[]).filter(x=>!(x.pago>=x.total)&&!x.liquidado).map(x=>({...x,esMsi:true,meDebenMsi:true}));
   const suma=(a)=>a.reduce((s,x)=>s+(Number(x.monto)||0),0);
-  const totalMeDeben=suma(meDeben);
+  const totalMeDebenMov=suma(meDeben);
+  const totalMsiMeDebe=suma(msiMeDebe);
+  const totalMeDeben=totalMeDebenMov+totalMsiMeDebe;
   const totalMsi=suma(msi);
   const totalDeboMov=suma(deboMov);
   const totalDebo=totalDeboMov+totalMsi;
   const apoyo=Number(m.apoyo)||0;
   const neto=totalDebo+apoyo-totalMeDeben;
-  return {meDeben,deboMov,msi,totalMeDeben,totalDebo,totalDeboMov,totalMsi,apoyo,neto};
+  return {meDeben,deboMov,msi,msiMeDebe,totalMeDeben,totalMeDebenMov,totalMsiMeDebe,totalDebo,totalDeboMov,totalMsi,apoyo,neto};
 }
 function filaDeuda(it){
   const cur=currentMonth();
   const fecha = it.esMsi ? `${it.pago} de ${it.total} pagos` : (it.mesId&&it.mesId!==cur.id ? it.mesLabel : (it.fecha||""));
   const del = it.esMsi
-    ? `<button class="btn btn-danger btn-sm" onclick="delMama('${it.id}')">🗑</button>`
+    ? (it.meDebenMsi
+        ? `<button class="btn btn-danger btn-sm" onclick="delMamaMeDebe('${it.id}')">🗑</button>`
+        : `<button class="btn btn-danger btn-sm" onclick="delMama('${it.id}')">🗑</button>`)
     : `<button class="btn btn-danger btn-sm" onclick="delGasto('${it.id}','mama')">🗑</button>`;
   const div=document.createElement("div");
   div.className="row";
-  div.innerHTML=`<div style="flex:1;min-width:0;margin-right:8px"><div style="font-size:13px;font-weight:600;word-break:break-word">${it.desc}</div><div style="font-size:11px;color:var(--muted)">${fecha}</div></div><div style="display:flex;align-items:center;gap:6px;flex-shrink:0"><span style="font-weight:700">$${fmt(it.monto)}</span>${del}</div>`;
+  div.innerHTML=`<div style="flex:1;min-width:0;margin-right:8px"><div style="font-size:13px;font-weight:600;word-break:break-word">${it.desc}${it.meDebenMsi? ' <span class="pill pill-green" style="font-size:10px">MSI</span>':''}</div><div style="font-size:11px;color:var(--muted)">${fecha}</div></div><div style="display:flex;align-items:center;gap:6px;flex-shrink:0"><span style="font-weight:700">$${fmt(it.monto)}</span>${del}</div>`;
   return div;
 }
 function renderCuentasMama(){
@@ -1505,7 +1561,7 @@ function renderCuentasMama(){
   const lista=document.getElementById("mamaDebtList");
   if(lista){
     lista.innerHTML="";
-    const items = filtro==="debo" ? [...c.deboMov, ...c.msi] : c.meDeben;
+    const items = filtro==="debo" ? [...c.deboMov, ...c.msi] : [...c.meDeben, ...c.msiMeDebe];
     if(!items.length){
       lista.innerHTML = filtro==="debo"
         ? "<div style='color:var(--muted);font-size:13px'>Nada pendiente 🎉</div>"
@@ -1514,7 +1570,7 @@ function renderCuentasMama(){
     items.forEach(it=>lista.appendChild(filaDeuda(it)));
     const lbl=document.getElementById("mamaDebtLbl");
     const tot=document.getElementById("mamaDebtTotal");
-    if(lbl) lbl.textContent = filtro==="debo" ? "🔴 Lo que le debo (movimientos)" : "Total que me deben";
+    if(lbl) lbl.textContent = filtro==="debo" ? "🔴 Lo que le debo (movimientos)" : "🟢 Total que me deben";
     if(tot) tot.textContent = "$"+fmt(filtro==="debo" ? c.totalDeboMov : c.totalMeDeben);
     const ex=document.getElementById("mamaExtras"), tr=document.getElementById("mamaTotalRow");
     if(ex) ex.style.display=filtro==="debo"?"":"none";
@@ -2006,6 +2062,47 @@ function delMama(id){
   const [it]=m.deudaMama.splice(idx,1);
   saveState(); renderAll();
   toastUndo("Eliminado: "+it.desc,()=>{ m.deudaMama.splice(idx,0,it); saveState(); renderAll(); toast("Restaurado","ok"); });
+}
+function advanceMamaMeDebe(id){
+  const m=currentMonth();
+  if(!Array.isArray(m.msiMamaMeDebe)) m.msiMamaMeDebe=[];
+  const it=m.msiMamaMeDebe.find(x=>x.id===id);
+  if(!it) return;
+  const antes=it.liquidado||it.pago>=it.total;
+  it.pago=Math.min(it.total,(Number(it.pago)||0)+1);
+  if(!antes && it.pago>=it.total){ it.liquidado=true; celebrarLiquidacion(it.desc); }
+  saveState(); renderAll();
+}
+function delMamaMeDebe(id){
+  const m=currentMonth();
+  if(!Array.isArray(m.msiMamaMeDebe)) m.msiMamaMeDebe=[];
+  const idx=m.msiMamaMeDebe.findIndex(x=>x.id===id); if(idx<0) return;
+  const [it]=m.msiMamaMeDebe.splice(idx,1);
+  saveState(); renderAll();
+  toastUndo("Eliminado: "+it.desc,()=>{ m.msiMamaMeDebe.splice(idx,0,it); saveState(); renderAll(); toast("Restaurado","ok"); });
+}
+function openMamaMeDebeModal(){
+  const html=`<h3>MSI que mamá me debe</h3>
+    <input id="mmdDesc" placeholder="Descripción (ej: Vajilla)" style="margin-bottom:6px">
+    <input id="mmdMonto" type="number" placeholder="Monto mensual" style="margin-bottom:6px">
+    <div class="grid2" style="margin-bottom:6px"><input id="mmdPago" type="number" placeholder="Pago actual (ej: 1)"><input id="mmdTotal" type="number" placeholder="Total pagos (ej: 3)"></div>
+    <div class="grid2"><button class="btn" onclick="saveMamaMeDebe()">Guardar</button><button class="btn btn-ghost" onclick="closeModal()">Cancelar</button></div>`;
+  openModal(html);
+}
+function saveMamaMeDebe(){
+  const desc=(document.getElementById("mmdDesc").value||"").trim();
+  const monto=parseFloat(document.getElementById("mmdMonto").value);
+  const pago=parseInt(document.getElementById("mmdPago").value);
+  const total=parseInt(document.getElementById("mmdTotal").value);
+  if(!desc){toast("Falta la descripción");return;}
+  if(isNaN(monto)||monto<=0){toast("Monto inválido");return;}
+  if(isNaN(total)||total<1){toast("Total de pagos inválido");return;}
+  const p=isNaN(pago)?1:pago;
+  if(p<0||p>total){toast("Pago actual inválido");return;}
+  const m=currentMonth();
+  if(!Array.isArray(m.msiMamaMeDebe)) m.msiMamaMeDebe=[];
+  m.msiMamaMeDebe.push({id:uid(),desc,monto,total,pago:p,liquidado:p>=total});
+  saveState(); closeModal(); renderAll(); toast("MSI agregado");
 }
 function setApoyo(v){
   const m=currentMonth();
@@ -3714,6 +3811,7 @@ function init(){
     recalibrarSaldoTotal(SALDO_HOY_PREDET);
     state.config.fixRendBaseDic21=true;
   }
+  applyMsiMamaMeDebeVajilla();
   saveState();
   renderAll();
   // Si el aviso abrió la app con #seccion, muestra esa pestaña directo.
