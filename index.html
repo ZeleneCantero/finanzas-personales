@@ -277,11 +277,41 @@
       </div>
       <div class="card">
         <h3>⚡ Captura rápida</h3>
-        <div class="grid2" style="margin-bottom:8px">
-          <input id="quickInput" placeholder="Ej: agregar a mamá 1000 Temu">
-          <button class="btn" onclick="quickAdd()">Agregar</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+          <button class="btn btn-ghost btn-sm" onclick="quickAction('gasto')">+ Gasto</button>
+          <button class="btn btn-ghost btn-sm" onclick="quickAction('mama')">+ Movimiento con mamá</button>
+          <button class="btn btn-ghost btn-sm" onclick="showTab('meta');setTimeout(()=>document.getElementById('retiroMonto')?.focus(),150)">+ Retiro</button>
         </div>
-        <div class="chatbox" id="chatbox"></div>
+        <div id="quickForm" class="hidden" style="margin-bottom:8px">
+          <div class="grid2" style="margin-bottom:8px">
+            <input id="quickMonto" type="number" inputmode="decimal" placeholder="Monto">
+            <input id="quickConcepto" placeholder="Concepto">
+          </div>
+          <div class="grid2" style="margin-bottom:8px">
+            <select id="quickTipo">
+              <option value="gasto">Gasto personal</option>
+              <option value="debo">Le debo a mamá</option>
+              <option value="medeben">Me debe mamá</option>
+            </select>
+            <select id="quickCat">
+              <option value="Comida">Comida</option>
+              <option value="Transporte">Transporte</option>
+              <option value="Compras">Compras</option>
+              <option value="Servicios">Servicios</option>
+              <option value="Salud">Salud</option>
+              <option value="Otro">Otro</option>
+            </select>
+          </div>
+          <button class="btn btn-block" onclick="quickAddForm()">Guardar</button>
+        </div>
+        <details style="margin-top:4px">
+          <summary style="font-size:12px;color:var(--muted);cursor:pointer">Usar texto rápido</summary>
+          <div class="grid2" style="margin:8px 0">
+            <input id="quickInput" placeholder="Ej: gasté 120 uber">
+            <button class="btn btn-ghost" onclick="quickAdd()">Agregar</button>
+          </div>
+        </details>
+        <div class="chatbox" id="chatbox" style="margin-top:8px"></div>
       </div>
       <div class="card card-link" role="button" tabindex="0" title="Ver meta completa" onclick="showTab('meta')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showTab('meta')}">
         <h3>🎯 Meta del millón <span style="float:right;font-size:12px;color:var(--pink)">Ver meta →</span></h3>
@@ -370,12 +400,15 @@
       <div class="card">
         <h3 class="collapse-head" onclick="toggleSec('gMisGastos')">🧾 Mis gastos <span class="caret">▾</span></h3>
         <div class="collapse-body" data-key="gMisGastos">
-          <div style="font-size:11px;color:var(--muted);margin-bottom:8px">Tus gastos del mes, incluidos los que registras desde Telegram.</div>
+          <div class="row" style="font-weight:700;margin-bottom:8px"><span>💰 Total de mis gastos</span><span id="gastoListTotal">$0</span></div>
+          <input id="gastoSearch" type="search" placeholder="Buscar gasto (nombre o monto)…" autocomplete="off" oninput="renderGastos()" style="margin-bottom:8px">
           <div id="gastoState" style="font-size:12px;color:var(--muted);margin-bottom:8px"></div>
           <div id="gastoList"></div>
-          <div class="row" style="font-weight:700;border-top:1px solid var(--line);padding-top:8px;margin-top:6px"><span>💰 Total de mis gastos</span><span id="gastoListTotal">$0</span></div>
-          <button class="btn btn-ghost btn-sm" onclick="openGastoModal()">+ Agregar gasto</button>
-          <button class="btn btn-ghost btn-sm" style="margin-left:6px" onclick="importFromBot()">🔄 Actualizar de Telegram</button>
+          <button class="btn btn-ghost btn-sm" id="gastoVerMas" onclick="toggleGastoVerMas()" style="display:none;margin-top:6px">Ver más</button>
+          <div style="margin-top:8px">
+            <button class="btn btn-ghost btn-sm" onclick="openGastoModal()">+ Agregar gasto</button>
+            <button class="btn btn-ghost btn-sm" style="margin-left:6px" onclick="importFromBot()">🔄 Actualizar de Telegram</button>
+          </div>
         </div>
       </div>
       <div class="card card-link" role="button" tabindex="0" onclick="showTab('deudas')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showTab('deudas')}">
@@ -386,24 +419,16 @@
       <div class="card">
         <h3 class="collapse-head" onclick="toggleSec('gVariable')">💸 Gasto variable <span class="caret">▾</span></h3>
         <div class="collapse-body" data-key="gVariable">
-          <div class="grid2" style="margin-bottom:8px">
-            <div class="stat" style="padding:8px">
-              <div class="v" id="varDeudaMama" style="font-size:17px">$0</div>
-              <div class="l">🔴 Lo que le debo a mamá</div>
-              <div id="varNetoMama" style="font-size:11px;color:var(--muted);margin-top:2px">Solo lo que le debes; iPhone y tele van aparte</div>
-            </div>
-            <div class="stat" style="padding:8px">
-              <div class="v" id="varGastoPersonal" style="font-size:17px">$0</div>
-              <div class="l">🙋 Lo que he gastado (personal)</div>
-            </div>
+          <div class="stat" style="padding:10px;margin-bottom:8px">
+            <div class="v" id="varGastoPersonal" style="font-size:20px">$0</div>
+            <div class="l">🙋 Gastado este mes (personal)</div>
           </div>
-          <div class="row"><span>📱 Teléfono y tele (pagos fijos)</span><span id="varTelTele">$0</span></div>
-          <div class="row" style="font-weight:700;border-top:1px solid var(--line);padding-top:6px;margin-top:4px"><span>Total gasto variable</span><span id="varTotal">$0</span></div>
           <div id="gastoBars"></div>
           <div class="grid2" style="margin-top:8px">
             <div><div style="font-size:11px;color:var(--muted)">Presupuesto con mamá</div><input id="budMama" type="number" style="width:100%" onchange="setBudget('mama',this.value)"></div>
             <div><div style="font-size:11px;color:var(--muted)">Presupuesto mío</div><input id="budYo" type="number" style="width:100%" onchange="setBudget('yo',this.value)"></div>
           </div>
+          <div style="display:none"><span id="varDeudaMama"></span><span id="varNetoMama"></span><span id="varTelTele"></span><span id="varTotal"></span></div>
         </div>
       </div>
       <div class="card">
@@ -459,7 +484,7 @@
       </div>
       <div class="card">
         <h3>🧮 Actualizar rendimiento</h3>
-        <div style="font-size:12px;color:var(--muted);margin-bottom:8px">Captura el saldo real y se calcula la tasa y el rendimiento diario.</div>
+        <div id="rendObsUltima" style="font-size:12px;color:var(--muted);margin-bottom:8px"></div>
         <div class="grid2" style="margin-bottom:8px">
           <div>
             <div style="font-size:11px;color:var(--muted);margin-bottom:4px">Saldo de ayer</div>
@@ -495,12 +520,8 @@
       <details class="card" id="rendAvanzado" style="padding:0">
         <summary style="padding:14px 16px;cursor:pointer;font-weight:700;color:var(--brown)">⚙️ Avanzado (tasa y ajustes)</summary>
         <div style="padding:0 16px 16px">
-          <div style="font-size:12px;font-weight:700;margin:8px 0 6px">Saldos para calcular la tasa</div>
-          <div class="grid2">
-            <div class="stat"><div class="v" id="rendSaldoAyer" style="font-size:16px">$0</div><div class="l">Saldo de ayer</div></div>
-            <div class="stat"><div class="v" id="rendSaldoHoy" style="font-size:16px">$0</div><div class="l">Saldo de hoy (con el nuevo rendimiento)</div></div>
-          </div>
-          <div style="font-size:12px;color:var(--muted);margin-top:8px" id="rendTasaInfo"></div>
+          <div style="font-size:12px;color:var(--muted);margin-top:4px" id="rendTasaInfo"></div>
+          <div style="display:none"><span id="rendSaldoAyer"></span><span id="rendSaldoHoy"></span></div>
           <div id="rendWeeksCard" style="margin-top:12px">
             <div style="font-size:12px;font-weight:700;margin-bottom:6px">✏️ Ajustar semanas (meses anteriores)</div>
             <div id="rendWeeks"></div>
@@ -567,8 +588,10 @@
         </div>
       </div>
 
-      <section class="card mas-section">
-        <h3>💾 Datos y respaldos</h3>
+      <details class="card mas-section">
+        <summary style="cursor:pointer;font-weight:700;color:var(--brown);list-style:none;display:flex;align-items:center;justify-content:space-between">💾 Datos y respaldos <span style="font-size:12px;color:var(--muted);font-weight:400">abrir</span></summary>
+        <div style="margin-top:10px">
+        <h3 style="display:none">💾 Datos y respaldos</h3>
         <div class="mas-grid">
           <button class="mas-action" onclick="exportData()">
             <span class="mas-action-ic">⬇️</span>
@@ -613,19 +636,25 @@
           <small id="avisoHoraStatus"></small>
         </div>
         <div id="pushStatus" class="mas-status"></div>
-      </section>
+        </div>
+      </details>
 
-      <section class="card mas-section">
-        <h3>🌙 Apariencia</h3>
+      <details class="card mas-section">
+        <summary style="cursor:pointer;font-weight:700;color:var(--brown);list-style:none;display:flex;align-items:center;justify-content:space-between">🌙 Apariencia <span style="font-size:12px;color:var(--muted);font-weight:400">abrir</span></summary>
+        <div style="margin-top:10px">
+        <h3 style="display:none">🌙 Apariencia</h3>
         <div class="theme-opts" role="radiogroup" aria-label="Tema de la aplicación">
           <label class="theme-opt"><input type="radio" name="themeMode" value="system" onchange="setThemeMode(this.value)"><span>🖥️ Predeterminado del sistema</span></label>
           <label class="theme-opt"><input type="radio" name="themeMode" value="light" onchange="setThemeMode(this.value)"><span>☀️ Claro</span></label>
           <label class="theme-opt"><input type="radio" name="themeMode" value="dark" onchange="setThemeMode(this.value)"><span>🌙 Oscuro</span></label>
         </div>
         <button class="btn btn-ghost btn-block" onclick="toggleCompact()">Alternar modo compacto</button>
-      </section>
+        </div>
+      </details>
 
-      <section class="card mas-section">
+      <details class="card mas-section">
+        <summary style="cursor:pointer;font-weight:700;color:var(--brown);list-style:none;display:flex;align-items:center;justify-content:space-between">🔗 Telegram <span style="font-size:12px;color:var(--muted);font-weight:400">abrir</span></summary>
+        <div style="margin-top:10px">
         <div class="mas-section-head">
           <h3>🔗 Telegram</h3>
           <button class="btn btn-ghost btn-sm" onclick="toggleBotConfig()">⚙️ Configurar</button>
@@ -643,7 +672,8 @@
           <button class="btn btn-sm" onclick="saveBotCfg()">💾 Guardar conexión</button>
           <div id="botCfgState" style="font-size:12px;margin-top:6px"></div>
         </div>
-      </section>
+        </div>
+      </details>
     </div>
   </main>
 
@@ -671,8 +701,8 @@
 // Modo demo: ?demo=1 usa un almacén separado y NUNCA toca los datos reales
 // ni envía nada al bot de Telegram.
 const DEMO = new URLSearchParams(location.search).has("demo");
-const APP_VERSION = "v50";
-const SW_VERSION = "finanzas-v43";
+const APP_VERSION = "v51";
+const SW_VERSION = "finanzas-v51";
 const STORAGE_KEY = DEMO ? "finanzas_demo_v1" : "finanzas_v1";
 const META = 1000000;
 if(DEMO){
@@ -970,15 +1000,18 @@ function loadState(){
 function saveState(){
   // En demo nada se persiste: cada visita empieza limpia con los datos de prueba.
   if(DEMO) return;
+  if(!state.config) state.config={};
+  state.config.lastSavedAt = new Date().toISOString();
   // El token nunca se guarda en claro dentro del estado ni en los respaldos.
   const copia=JSON.parse(JSON.stringify(state));
   if(copia.config) delete copia.config.botToken;
   localStorage.setItem(STORAGE_KEY, JSON.stringify(copia));
+  const ls=document.getElementById('lastSaved'); if(ls) ls.textContent=new Date(state.config.lastSavedAt).toLocaleString('es-MX');
 }
 
 function currentMonth(){ return state.months.find(m=>m.id===state.current) || state.months[state.months.length-1]; }
-function invSelMonth(){ const id=state.config&&state.config.invCalMonth; return state.months.find(m=>m.id===id)||currentMonth(); }
-function selectInvMonth(id){ if(!state.config) state.config={}; state.config.invCalMonth=id; saveState(); renderAll(); }
+function invSelMonth(){ return currentMonth(); }
+function selectInvMonth(id){ if(id){ state.current=id; saveState(); renderAll(); } }
 function weeksInMonth(id){ return Math.ceil(daysInMonth(id)/7); }
 function diasTranscurridos(m){
   const dim=daysInMonth(m.id);
@@ -1176,7 +1209,8 @@ function scheduleUndoBot(key,fn){ cancelUndoBot(key); undoBotTimers[key]=setTime
 function cancelUndoBot(key){ if(undoBotTimers[key]){ clearTimeout(undoBotTimers[key]); delete undoBotTimers[key]; } }
 
 // ---------- RENDER ----------
-function renderAll(){ applyCollapsed(); renderMonthCalendars(); renderHeader(); renderSyncStatus(); renderResumen(); renderDeudas(); renderGastos(); renderCuentasMama(); renderInversion(); renderRendim(); renderSimulacion(); renderMeta(); renderRetiros(); renderMas(); renderAlerts(); }
+function renderAll(){ applyCollapsed(); renderMonthCalendars(); renderHeader(); renderSyncStatus(); renderResumen(); renderDeudas(); renderGastos(); renderCuentasMama(); renderInversion(); renderRendim(); renderSimulacion(); renderMeta(); renderRetiros(); renderMas();
+  const ls=document.getElementById('lastSaved'); if(ls && state.config?.lastSavedAt) ls.textContent=new Date(state.config.lastSavedAt).toLocaleString('es-MX'); renderAlerts(); }
 // Estado de desplegables compartido por Deudas y Gastos (migra el guard viejo).
 function collapsedStore(){
   if(!state.config) state.config={};
@@ -1503,6 +1537,11 @@ function renderCuentasMama(){
   set("apTotal","$"+fmt(apNeto+apMsi+apGastos));
 }
 
+function toggleGastoVerMas(){
+  if(!state.config) state.config={};
+  state.config.gastoVerMas=!state.config.gastoVerMas;
+  saveState(); renderGastos();
+}
 function renderGastos(){
   const m=currentMonth();
   if(!m) return;
@@ -1543,9 +1582,14 @@ function renderGastos(){
     ...m.gasto.yo.items.filter(x=>!x.tgId).map(x=>({...x,who:"yo"})),
     ...(state.tgGastos||[]).filter(x=>gastoMesCorte(x.fecha,m.id)).map(x=>({id:x.id,tgGastoId:x.tgId,desc:x.desc,monto:x.monto,fecha:x.fecha,cat:x.cat||"Otro",who:"yo"}))
   ].sort((a,b)=>new Date(b.fecha)-new Date(a.fecha));
+  const q=((document.getElementById("gastoSearch")?.value)||"").trim().toLowerCase();
+  const filtered = q ? all.filter(x=> String(x.desc||"").toLowerCase().includes(q) || String(x.monto||"").includes(q) || String(x.cat||"").toLowerCase().includes(q) ) : all;
   const glTotal=document.getElementById("gastoListTotal");
   if(glTotal) glTotal.textContent="$"+fmt(all.reduce((s,x)=>s+(Number(x.monto)||0),0));
-  all.forEach(item=>{
+  const showAll=!!(state.config&&state.config.gastoVerMas);
+  const limit=12;
+  const visible = (showAll||q) ? filtered : filtered.slice(0,limit);
+  visible.forEach(item=>{
     const div=document.createElement("div");
     div.className="row";
     const kindBadge=item.tgGastoId?'<span class="pill pill-green" style="font-size:10px">Telegram</span>':(!item.tgId?"":(item.kind==="deuda"?'<span class="pill pill-amber" style="font-size:10px">Deuda</span>':'<span class="pill pill-green" style="font-size:10px">Cobro</span>'));
@@ -1553,6 +1597,12 @@ function renderGastos(){
     div.innerHTML=`<div style="flex:1;min-width:0;margin-right:8px"><div style="font-size:13px;font-weight:600;word-break:break-word">${item.desc} <span class="pill pill-pink" style="font-size:10px">${item.cat||"Otro"}</span> ${kindBadge}</div><div style="font-size:11px;color:var(--muted)">${item.fecha} · ${item.who==="mama"?"mamá":"yo"}</div></div><div style="display:flex;align-items:center;gap:6px;flex-shrink:0"><span style="font-weight:700">$${fmt(item.monto)}</span><button class="btn btn-danger btn-sm" ${borrar}>🗑</button></div>`;
     gl.appendChild(div);
   });
+  const verMasBtn=document.getElementById("gastoVerMas");
+  if(verMasBtn){
+    const extra = filtered.length - limit;
+    verMasBtn.style.display = (!q && extra>0) ? "inline-block" : "none";
+    verMasBtn.textContent = showAll ? "Ver menos" : `Ver más (${extra})`;
+  }
   // category summary
   const catTot={};
   all.forEach(x=>{const c=x.cat||"Otro"; catTot[c]=(catTot[c]||0)+x.monto;});
@@ -1566,6 +1616,7 @@ function renderGastos(){
   });
   if(!Object.keys(catTot).length) cs.innerHTML=emptyState("🏷️","Aún no hay categorías este mes.");
   if(!all.length) gl.innerHTML=emptyState("🧾","Aún no hay gastos personales este mes. Agrega uno con «+ Agregar gasto».");
+  else if(q && !filtered.length) gl.innerHTML=emptyState("🔎","No hay gastos que coincidan con la búsqueda.");
   // estado de Telegram
   const gs=document.getElementById("gastoState");
   if(gs){
@@ -1690,6 +1741,8 @@ function renderRendim(){
   previewRendObs();
   const ti=document.getElementById("rendTasaInfo");
   if(ti) ti.textContent=`Tasa diaria: ${(tasa*100).toFixed(6)}% · Ganancia de ayer a hoy: $${fmt(hoy-ayer)} · Desde ${fecha} · Interés compuesto`;
+  const ult=document.getElementById("rendObsUltima");
+  if(ult) ult.textContent=`Última observación: ${fecha} · saldo $${fmt(hoy)} · $${fmt(hoy-ayer)}/día`;
 
   // detalle día a día
   const lista=document.getElementById("rendDiarioList");
@@ -1871,6 +1924,19 @@ function renderMas(){
     const opt=r.closest(".theme-opt"); if(opt) opt.classList.toggle("selected",r.value===mode);
   });
   renderBotCfgState();
+  const el=document.getElementById("syncStatusMas");
+  const url=(state.config?.botUrl||"").trim();
+  const token=(state.config?.botToken||"").trim();
+  if(el){
+    let base='';
+    if(url && token){ base="🔄 Conectado a Telegram"; el.style.color="var(--green)"; }
+    else if(url || token){ base="⚠️ Falta completar (URL y token)"; el.style.color="var(--amber)"; }
+    else { base="Sin configurar"; el.style.color="var(--muted)"; }
+    const parts=[base];
+    if(state.config?.lastSyncAt) parts.push("última sync: "+new Date(state.config.lastSyncAt).toLocaleString("es-MX"));
+    if(state.config?.rendFecha) parts.push("rendimiento: "+state.config.rendFecha);
+    el.innerHTML = parts.join(' · ') + (url&&token ? " · <button class='btn btn-ghost btn-sm' style='padding:2px 8px;font-size:11px' onclick='openSyncModal()'>Ver estado</button>" : "");
+  }
 }
 
 function buildResumenTexto(m){
@@ -2329,6 +2395,48 @@ function genEstimados(silent){
   const added=fillEstimatedDays(m);
   saveState(); renderAll(); if(!silent && added>0) toast("Generados "+added+" días estimados");
 }
+function quickAction(tipo){
+  const form=document.getElementById('quickForm');
+  if(form) form.classList.remove('hidden');
+  const t=document.getElementById('quickTipo');
+  const cat=document.getElementById('quickCat');
+  if(t) t.value = (tipo==='mama') ? 'debo' : 'gasto';
+  if(cat) cat.style.display = (tipo==='mama') ? 'none' : '';
+  setTimeout(()=>document.getElementById('quickMonto')?.focus(),50);
+}
+function quickAddForm(){
+  const monto=parseFloat(document.getElementById('quickMonto')?.value);
+  const concepto=(document.getElementById('quickConcepto')?.value||'').trim();
+  const tipo=document.getElementById('quickTipo')?.value||'gasto';
+  const cat=document.getElementById('quickCat')?.value||'Otro';
+  if(!(monto>0)){ toast('Escribe un monto válido','warn'); return; }
+  const m=currentMonth();
+  const chat=document.getElementById("chatbox");
+  const addMsg=(who,txt)=>{ if(!chat) return; const d=document.createElement("div"); d.className="chatmsg"; d.innerHTML=`<div class="who">${who}</div><div class="txt">${txt}</div>`; chat.appendChild(d); chat.scrollTop=chat.scrollHeight; };
+  let resp='';
+  if(tipo==='gasto'){
+    const desc=concepto||'Gasto';
+    m.gasto.yo.items.push({id:uid(),tgGastoId:null,desc,monto,fecha:dayISO(),cat,kind:'gasto'});
+    resp=`✅ Gasto registrado: ${desc} $${fmt(monto)} (${cat})`;
+  } else {
+    m.deudaMama=m.deudaMama||[];
+    const desc=concepto || (tipo==='debo'?'Le debo':'Me debe');
+    m.deudaMama.push({id:uid(),desc,importe:monto,tipo: tipo==='debo'?'debo':'me_deben',fecha:dayISO()});
+    resp= tipo==='debo' ? `✅ Le debes $${fmt(monto)} a mamá (${desc})` : `✅ Mamá te debe $${fmt(monto)} (${desc})`;
+  }
+  addMsg('Tú', `${tipo==='gasto'?'Gasto':(tipo==='debo'?'Le debo a mamá':'Mamá me debe')} $${fmt(monto)} ${concepto}`.trim());
+  addMsg('Bot', resp);
+  document.getElementById('quickMonto').value='';
+  document.getElementById('quickConcepto').value='';
+  saveState(); renderAll();
+  if(tipo==='gasto') syncToBot(true).catch(()=>{});
+}
+document.addEventListener('change',(e)=>{
+  if(e.target && e.target.id==='quickTipo'){
+    const cat=document.getElementById('quickCat');
+    if(cat) cat.style.display = e.target.value==='gasto' ? '' : 'none';
+  }
+});
 function quickAdd(){
   const input=document.getElementById("quickInput");
   const text=input.value.trim();
@@ -2346,7 +2454,7 @@ function quickAdd(){
   if(monto){
     const m=currentMonth();
     const who=mama?"mama":"yo";
-    m.gasto[who].items.unshift({id:uid(),desc,monto,fecha:todayKey()});
+    m.gasto[who].items.unshift({id:uid(),desc,monto,fecha:todayKey(),cat:categorize(desc)});
     saveState();
     const spent = who==="mama" ? gastoMamaTotal(m) : gastoTotal(m,"yo");
     addMsg("Bot",`✅ Agregado: ${mama?"Mamá":"Yo"} · $${fmt(monto)} · ${desc}\nGasto ${mama?"mamá":"yo"}: $${fmt(spent)} / $${fmt(m.gasto[who].budget)}`);
@@ -2681,8 +2789,9 @@ async function syncToBot(silent){
     const r=await fetch(url+"/api/sync",{method:"POST",headers:{"Content-Type":"application/json","X-Auth-Token":token},body:JSON.stringify(payload)});
     if(!r.ok) throw new Error("HTTP "+r.status);
     state.config.lastSync=Date.now();
+    state.config.lastSyncAt=new Date().toISOString();
     state.config.lastSyncError=null;
-    saveState(); renderSyncStatus();
+    saveState(); renderSyncStatus(); renderMas();
     if(!silent) toast("Sincronizado","ok");
   }catch(e){
     state.config.lastSyncError=Date.now();
