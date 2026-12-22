@@ -723,8 +723,8 @@
 // Modo demo: ?demo=1 usa un almacén separado y NUNCA toca los datos reales
 // ni envía nada al bot de Telegram.
 const DEMO = new URLSearchParams(location.search).has("demo");
-const APP_VERSION = "v57";
-const SW_VERSION = "finanzas-v57";
+const APP_VERSION = "v58";
+const SW_VERSION = "finanzas-v58";
 const STORAGE_KEY = DEMO ? "finanzas_demo_v1" : "finanzas_v1";
 const META = 1000000;
 if(DEMO){
@@ -3836,23 +3836,31 @@ function init(){
     state.config.seedVajillaMamaMeDebeFix3=true;
   }
   // MSI Mifel cama: eran 9 pagos de $1,551. Falta 1 mes; último pago en enero.
-  if(!state.config.seedMifelCamaEne2027Fix3){
+  if(!state.config.seedMifelCamaEne2027Fix5){
     const ensureIds=[monthIdCorte(new Date())||state.current||'2026-12','2026-12',state.current].filter(Boolean);
     [...new Set(ensureIds)].forEach(id=>ensureMesExiste(id));
     let found=false;
     state.months.forEach(mm=>{
       if(!mm || !Array.isArray(mm.msi)) return;
-      const item=mm.msi.find(x=> String(x.tarjeta||'').toLowerCase()==='mifel' && Number(x.monto)===1551 && /cama/i.test(String(x.desc||'')));
+      const item=mm.msi.find(x=>{
+        const monto=Number(x.monto)||0;
+        const desc=String(x.desc||'').toLowerCase();
+        const tarjeta=String(x.tarjeta||'').toLowerCase();
+        return monto===1551 && (/cama/.test(desc) || tarjeta==='mifel');
+      });
       if(!item) return;
       found=true;
       item.tarjeta='Mifel';
       item.desc=item.desc||'cama';
       item.monto=1551;
-      item.total=9;
+      const prevTotal=Number(item.total)||0;
       const p=Number(item.pago)||0;
-      // estaba liquidado/9de9 o quedó mal en 5/6 por semilla anterior: falta 1 pago (8/9)
-      if(item.liquidado || p>=9 || (p===5 && (item.total===9 || true))) item.pago=8;
+      item.total=9;
+      // estaba liquidado/pago completo o quedó mal por semilla anterior: falta 1 pago = 8/9
+      const estabaLiquidado = !!item.liquidado || (prevTotal>0 && p>=prevTotal) || p>=9;
+      if(estabaLiquidado || p===5 || p===6 || p===4) item.pago=8;
       if(Number(item.pago)>9) item.pago=8;
+      if(Number(item.pago)<0) item.pago=0;
       if(mm.id==='2027-01') { item.pago=9; item.liquidado=true; }
       else { item.liquidado = Number(item.pago)>=Number(item.total); }
     });
@@ -3864,13 +3872,18 @@ function init(){
     // asegurar enero como último pago si existe
     const ene=state.months.find(m=>m.id==='2027-01');
     if(ene && Array.isArray(ene.msi)){
-      const exEne=ene.msi.find(x=> String(x.tarjeta||'').toLowerCase()==='mifel' && Number(x.monto)===1551 && /cama/i.test(String(x.desc||'')));
+      const exEne=ene.msi.find(x=>{
+        const monto=Number(x.monto)||0; const desc=String(x.desc||'').toLowerCase(); const tarjeta=String(x.tarjeta||'').toLowerCase();
+        return monto===1551 && (/cama/.test(desc) || tarjeta==='mifel');
+      });
       if(exEne){ exEne.total=9; exEne.pago=9; exEne.liquidado=true; exEne.monto=1551; exEne.tarjeta='Mifel'; exEne.desc=exEne.desc||'cama'; }
       else { ene.msi.push({id:uid(),tarjeta:'Mifel',desc:'cama',monto:1551,total:9,pago:9,liquidado:true}); }
     }
     state.config.seedMifelCamaEne2027=true;
     state.config.seedMifelCamaEne2027Fix2=true;
     state.config.seedMifelCamaEne2027Fix3=true;
+    state.config.seedMifelCamaEne2027Fix4=true;
+    state.config.seedMifelCamaEne2027Fix5=true;
   }
   saveState();
   renderAll();
