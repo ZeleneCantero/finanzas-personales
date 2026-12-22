@@ -723,8 +723,8 @@
 // Modo demo: ?demo=1 usa un almacén separado y NUNCA toca los datos reales
 // ni envía nada al bot de Telegram.
 const DEMO = new URLSearchParams(location.search).has("demo");
-const APP_VERSION = "v58";
-const SW_VERSION = "finanzas-v58";
+const APP_VERSION = "v61";
+const SW_VERSION = "finanzas-v61";
 const STORAGE_KEY = DEMO ? "finanzas_demo_v1" : "finanzas_v1";
 const META = 1000000;
 if(DEMO){
@@ -2970,6 +2970,59 @@ function irAMesGastosTg(){
   const t=mesConGastosTg();
   if(t && state.months.some(m=>m.id===t)){ state.current=t; saveState(); renderAll(); }
 }
+function ensureMifelCama(){
+  if(!state || !state.config) return;
+  const activeIds=[mesCorteHoy(), state.current, (currentMonth()&&currentMonth().id), '2026-12'].filter(Boolean);
+  [...new Set(activeIds)].forEach(id=>{ try{ ensureMesExiste(id); }catch(e){} });
+  const matchCama = (x)=>{
+    const monto=Number(x&&x.monto)||0;
+    const desc=String((x&&x.desc)||'').toLowerCase();
+    const tarjeta=String((x&&x.tarjeta)||'').toLowerCase();
+    return monto===1551 && (/cama/.test(desc) || tarjeta==='mifel');
+  };
+  let changed=false;
+  // Corregir cualquier copia existente (incluida la que quedó liquidada)
+  (state.months||[]).forEach(mm=>{
+    if(!mm || !Array.isArray(mm.msi)) return;
+    const item=mm.msi.find(matchCama);
+    if(!item) return;
+    const before=JSON.stringify([item.tarjeta,item.desc,item.monto,item.total,item.pago,item.liquidado]);
+    item.tarjeta='Mifel'; item.desc=item.desc||'cama'; item.monto=1551;
+    const prevTotal=Number(item.total)||0; const p=Number(item.pago)||0;
+    item.total=9;
+    const estabaLiquidado = !!item.liquidado || (prevTotal>0 && p>=prevTotal) || p>=9;
+    if(estabaLiquidado || p===5 || p===6 || p===4) item.pago=8;
+    if(Number(item.pago)>9) item.pago=8;
+    if(Number(item.pago)<0) item.pago=0;
+    if(mm.id==='2027-01') { item.pago=9; item.liquidado=true; }
+    else { item.liquidado = Number(item.pago)>=Number(item.total); }
+    if(before!==JSON.stringify([item.tarjeta,item.desc,item.monto,item.total,item.pago,item.liquidado])) changed=true;
+  });
+  // Asegurar que exista en el mes activo actual (donde el usuario lo busca)
+  const targetIds=[mesCorteHoy(), state.current, (currentMonth()&&currentMonth().id), '2026-12'].filter(Boolean);
+  [...new Set(targetIds)].forEach(id=>{
+    const m=state.months.find(x=>x.id===id) || ensureMesExiste(id);
+    if(!m) return;
+    if(!Array.isArray(m.msi)) m.msi=[];
+    const ex=m.msi.find(matchCama);
+    if(!ex){
+      const pago = (id==='2027-01') ? 9 : 8;
+      m.msi.push({id:uid(),tarjeta:'Mifel',desc:'cama',monto:1551,total:9,pago,liquidado:pago>=9});
+      changed=true;
+    } else {
+      const before=JSON.stringify([ex.pago,ex.liquidado,ex.total,ex.tarjeta,ex.desc,ex.monto]);
+      ex.tarjeta='Mifel'; ex.desc=ex.desc||'cama'; ex.monto=1551; ex.total=9;
+      if(id==='2027-01'){ ex.pago=9; ex.liquidado=true; }
+      else {
+        if(Number(ex.pago)>=9 || ex.liquidado) ex.pago=8;
+        ex.liquidado = Number(ex.pago)>=9;
+      }
+      if(before!==JSON.stringify([ex.pago,ex.liquidado,ex.total,ex.tarjeta,ex.desc,ex.monto])) changed=true;
+    }
+  });
+  if(changed) { try{ saveState(); }catch(e){} }
+}
+
 function remOf(mv){ return Math.max(0,(Number(mv.amount)||0)-(Number(mv.paid)||0)); }
 function isIgnored(id){
   if(!state.config) state.config={};
@@ -3194,6 +3247,7 @@ async function importFromBot(silent){
     let shared=null;
     if(sr.ok){ try{ shared=await sr.json(); }catch(e){} }
     const cfgChanges=applySharedConfigFromBot(shared);
+    try{ ensureMifelCama(); }catch(e){}
     // Si el bot aún no tiene inversión, la sembra con el dispositivo que sí la tiene.
     const mmSeed=syncMonth();
     if(shared && !shared.inversion && mmSeed && ((Number(mmSeed.inversion?.q1)||0)+(Number(mmSeed.inversion?.q2)||0))>0){
@@ -3202,6 +3256,7 @@ async function importFromBot(silent){
     state.config.lastSync=Date.now();
     state.config.lastSyncError=null;
     if(gres.added||gres.updated) alinearMesConGastosTg();
+    try{ ensureMifelCama(); }catch(e){}
     saveState(); renderAll(); renderSyncStatus();
     if(!silent){
       const parts=[];
@@ -3835,56 +3890,7 @@ function init(){
     state.config.seedVajillaMamaMeDebeFix2=true;
     state.config.seedVajillaMamaMeDebeFix3=true;
   }
-  // MSI Mifel cama: eran 9 pagos de $1,551. Falta 1 mes; último pago en enero.
-  if(!state.config.seedMifelCamaEne2027Fix5){
-    const ensureIds=[monthIdCorte(new Date())||state.current||'2026-12','2026-12',state.current].filter(Boolean);
-    [...new Set(ensureIds)].forEach(id=>ensureMesExiste(id));
-    let found=false;
-    state.months.forEach(mm=>{
-      if(!mm || !Array.isArray(mm.msi)) return;
-      const item=mm.msi.find(x=>{
-        const monto=Number(x.monto)||0;
-        const desc=String(x.desc||'').toLowerCase();
-        const tarjeta=String(x.tarjeta||'').toLowerCase();
-        return monto===1551 && (/cama/.test(desc) || tarjeta==='mifel');
-      });
-      if(!item) return;
-      found=true;
-      item.tarjeta='Mifel';
-      item.desc=item.desc||'cama';
-      item.monto=1551;
-      const prevTotal=Number(item.total)||0;
-      const p=Number(item.pago)||0;
-      item.total=9;
-      // estaba liquidado/pago completo o quedó mal por semilla anterior: falta 1 pago = 8/9
-      const estabaLiquidado = !!item.liquidado || (prevTotal>0 && p>=prevTotal) || p>=9;
-      if(estabaLiquidado || p===5 || p===6 || p===4) item.pago=8;
-      if(Number(item.pago)>9) item.pago=8;
-      if(Number(item.pago)<0) item.pago=0;
-      if(mm.id==='2027-01') { item.pago=9; item.liquidado=true; }
-      else { item.liquidado = Number(item.pago)>=Number(item.total); }
-    });
-    if(!found){
-      const targetId = monthIdCorte(new Date()) || state.current || '2026-12';
-      const m=ensureMesExiste(targetId);
-      if(m && Array.isArray(m.msi)) m.msi.push({id:uid(),tarjeta:'Mifel',desc:'cama',monto:1551,total:9,pago:8,liquidado:false});
-    }
-    // asegurar enero como último pago si existe
-    const ene=state.months.find(m=>m.id==='2027-01');
-    if(ene && Array.isArray(ene.msi)){
-      const exEne=ene.msi.find(x=>{
-        const monto=Number(x.monto)||0; const desc=String(x.desc||'').toLowerCase(); const tarjeta=String(x.tarjeta||'').toLowerCase();
-        return monto===1551 && (/cama/.test(desc) || tarjeta==='mifel');
-      });
-      if(exEne){ exEne.total=9; exEne.pago=9; exEne.liquidado=true; exEne.monto=1551; exEne.tarjeta='Mifel'; exEne.desc=exEne.desc||'cama'; }
-      else { ene.msi.push({id:uid(),tarjeta:'Mifel',desc:'cama',monto:1551,total:9,pago:9,liquidado:true}); }
-    }
-    state.config.seedMifelCamaEne2027=true;
-    state.config.seedMifelCamaEne2027Fix2=true;
-    state.config.seedMifelCamaEne2027Fix3=true;
-    state.config.seedMifelCamaEne2027Fix4=true;
-    state.config.seedMifelCamaEne2027Fix5=true;
-  }
+  ensureMifelCama();
   saveState();
   renderAll();
   // Si el aviso abrió la app con #seccion, muestra esa pestaña directo.
