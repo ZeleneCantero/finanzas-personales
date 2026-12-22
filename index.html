@@ -723,8 +723,8 @@
 // Modo demo: ?demo=1 usa un almacén separado y NUNCA toca los datos reales
 // ni envía nada al bot de Telegram.
 const DEMO = new URLSearchParams(location.search).has("demo");
-const APP_VERSION = "v55";
-const SW_VERSION = "finanzas-v55";
+const APP_VERSION = "v56";
+const SW_VERSION = "finanzas-v56";
 const STORAGE_KEY = DEMO ? "finanzas_demo_v1" : "finanzas_v1";
 const META = 1000000;
 if(DEMO){
@@ -3834,6 +3834,27 @@ function init(){
     state.config.seedVajillaMamaMeDebe=true;
     state.config.seedVajillaMamaMeDebeFix2=true;
     state.config.seedVajillaMamaMeDebeFix3=true;
+  }
+  // MSI Mifel cama: último pago en enero (pago 6/6), pendiente ahora (5/6) en dic-2026.
+  if(!state.config.seedMifelCamaEne2027){
+    const dic=ensureMesExiste('2026-12');
+    if(dic && Array.isArray(dic.msi)){
+      const exists=dic.msi.find(x=> String(x.tarjeta||'').toLowerCase()==='mifel' && Number(x.monto)===1551 && /cama/i.test(String(x.desc||'')));
+      if(!exists){
+        dic.msi.push({id:uid(),tarjeta:'Mifel',desc:'cama',monto:1551,total:6,pago:5,liquidado:false});
+      } else if(!exists.liquidado && Number(exists.total)===6 && Number(exists.pago)<5){
+        // no tocar si ya está más avanzado; solo asegurar que exista
+      }
+    }
+    // si ya existe el mes de enero, asegurar el pago final
+    const ene=state.months.find(m=>m.id==='2027-01');
+    if(ene && Array.isArray(ene.msi)){
+      const exEne=ene.msi.find(x=> String(x.tarjeta||'').toLowerCase()==='mifel' && Number(x.monto)===1551 && /cama/i.test(String(x.desc||'')));
+      if(!exEne){
+        ene.msi.push({id:uid(),tarjeta:'Mifel',desc:'cama',monto:1551,total:6,pago:6,liquidado:true});
+      }
+    }
+    state.config.seedMifelCamaEne2027=true;
   }
   saveState();
   renderAll();
