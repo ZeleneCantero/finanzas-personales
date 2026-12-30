@@ -510,11 +510,11 @@
         <div class="grid2" style="margin-bottom:8px">
           <div>
             <div style="font-size:11px;color:var(--muted);margin-bottom:4px">Saldo de ayer</div>
-            <input id="rendObsAyer" type="number" inputmode="decimal" placeholder="Ej: 540179.68" oninput="previewRendObs()">
+            <input id="rendObsAyer" type="number" inputmode="decimal" placeholder="Ej: 564167.07" oninput="previewRendObs()">
           </div>
           <div>
             <div style="font-size:11px;color:var(--muted);margin-bottom:4px">Saldo de hoy</div>
-            <input id="rendObsHoy" type="number" inputmode="decimal" placeholder="Ej: 540305.07" oninput="previewRendObs()">
+            <input id="rendObsHoy" type="number" inputmode="decimal" placeholder="Ej: 564302.23" oninput="previewRendObs()">
           </div>
         </div>
         <div style="margin-bottom:8px">
@@ -723,8 +723,8 @@
 // Modo demo: ?demo=1 usa un almacén separado y NUNCA toca los datos reales
 // ni envía nada al bot de Telegram.
 const DEMO = new URLSearchParams(location.search).has("demo");
-const APP_VERSION = "v62";
-const SW_VERSION = "finanzas-v62";
+const APP_VERSION = "v63";
+const SW_VERSION = "finanzas-v63";
 const STORAGE_KEY = DEMO ? "finanzas_demo_v1" : "finanzas_v1";
 const META = 1000000;
 if(DEMO){
@@ -1029,7 +1029,7 @@ function loadState(){
       }
     }
   }catch(e){}
-  return { months:seedMonths(), current:"2024-11", retiros:[], config:{minInv:23100,botUrl:"",botToken:"",savedBase:540305.07,deudaFilter:"pendientes",saldoAyer:540179.68,saldoHoy:540305.07,rendFecha:"2026-12-21"}, user:{name:"Yosseline"} };
+  return { months:seedMonths(), current:"2024-11", retiros:[], config:{minInv:23100,botUrl:"",botToken:"",savedBase:564302.23,deudaFilter:"pendientes",saldoAyer:564167.07,saldoHoy:564302.23,rendFecha:"2026-12-30"}, user:{name:"Yosseline"} };
 }
 function saveState(){
   // En demo nada se persiste: cada visita empieza limpia con los datos de prueba.
@@ -1102,7 +1102,7 @@ function normalizarInv(inv){
 // Guardamos la última observación real (saldo de ayer, saldo de hoy y su fecha).
 // Los saldos mostrados se derivan de ahí con interés compuesto, así que "ayer" y
 // "hoy" avanzan solos cada día sin volver a capturarlos.
-const SALDO_AYER_PREDET=540179.68, SALDO_HOY_PREDET=540305.07, REND_FECHA_PREDET="2026-12-21";
+const SALDO_AYER_PREDET=564167.07, SALDO_HOY_PREDET=564302.23, REND_FECHA_PREDET="2026-12-30";
 function rendBase(){
   const c=state.config||{};
   const ayer=Number(c.saldoAyer)>0?Number(c.saldoAyer):SALDO_AYER_PREDET;
@@ -3899,6 +3899,23 @@ function init(){
   }
   ensureDic2026Quincena();
   ensureMifelCama();
+  // Recalibración 30/12/2026: la quincena de $22,999 ya entró como aportación
+  // (q2), no como rendimiento. El total real es $564,302.23. La observación se
+  // fija en base post-depósito conservando la tasa real (~$135/día sobre el
+  // nuevo capital) y el savedBase se recalibra al total real para no sumar q2
+  // dos veces.
+  if(!DEMO && !state.config.fixRendQuincenaDic30){
+    try{ ensureDic2026Quincena(); }catch(e){}
+    state.config.saldoAyer=564167.07;
+    state.config.saldoHoy=564302.23;
+    state.config.rendFecha="2026-12-30";
+    state.config.saldosLocalTs=Date.now();
+    state.months.forEach(m=>{ if(m.inversion) m.inversion.rendimiento=rendMensual(m); });
+    const dic30=state.months.find(x=>x.id==="2026-12");
+    if(dic30 && Array.isArray(dic30.rendimientoSemanas)) dic30.rendimientoSemanas=rendSemanasArray(dic30);
+    recalibrarSaldoTotal(564302.23);
+    state.config.fixRendQuincenaDic30=true;
+  }
   saveState();
   renderAll();
   // Si el aviso abrió la app con #seccion, muestra esa pestaña directo.
