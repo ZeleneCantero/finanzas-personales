@@ -250,7 +250,7 @@
           <div class="stat"><div class="v" id="stInv">$0</div><div class="l">Invertido</div></div>
         </div>
         <div class="row" style="margin-top:8px;border-top:1px solid var(--line);padding-top:7px">
-          <span>🗓️ Depósito de ahorro <span style="font-size:11px;color:var(--muted)">(día 29)</span></span>
+          <span>🗓️ Depósito de ahorro <span style="font-size:11px;color:var(--muted)">(un día antes del fin de mes)</span></span>
           <span id="resDeposito" style="font-weight:700;font-size:12px;text-align:right"></span>
         </div>
       </div>
@@ -470,7 +470,7 @@
         <h3 id="invMesLbl">💰 Aportaciones de este mes</h3>
         <div class="grid2">
           <div>
-            <label style="font-size:11px;color:var(--muted)" title="Tu empresa deposita el día 29 de cada mes (viernes anterior si cae en fin de semana)">Día 29 · Tu ahorro</label>
+            <label style="font-size:11px;color:var(--muted)" title="Tu empresa deposita un día antes del último día del mes (viernes anterior si cae en fin de semana)">Ahorro de quincena</label>
             <input type="number" id="q2" onchange="setInv('q2',this.value)">
           </div>
         </div>
@@ -723,8 +723,8 @@
 // Modo demo: ?demo=1 usa un almacén separado y NUNCA toca los datos reales
 // ni envía nada al bot de Telegram.
 const DEMO = new URLSearchParams(location.search).has("demo");
-const APP_VERSION = "v61";
-const SW_VERSION = "finanzas-v61";
+const APP_VERSION = "v62";
+const SW_VERSION = "finanzas-v62";
 const STORAGE_KEY = DEMO ? "finanzas_demo_v1" : "finanzas_v1";
 const META = 1000000;
 if(DEMO){
@@ -1055,16 +1055,14 @@ function diasTranscurridos(m){
   if(m.id>actual) return 0;
   return Math.min(dim,ahora.getDate());
 }
-// ---------- FECHA DE AHORRO (día 29) ----------
-// Tu empresa deposita el 29 de cada mes. Si el 29 cae sábado o domingo,
-// el depósito se adelanta al viernes anterior. En febrero se usa el último
-// día del mes (28) y también se adelanta al viernes anterior si es fin de semana
-// (por ejemplo, febrero 2027 → viernes 26).
+// ---------- FECHA DE AHORRO (un día antes del último día del mes) ----------
+// Cae un día antes del último día del mes; si cae en fin de semana se adelanta al viernes anterior
+// (ej. ene 2027: 30 cae sábado → viernes 29; feb 2027: 27 cae sábado → viernes 26).
 const DIAS_ES=["domingo","lunes","martes","miércoles","jueves","viernes","sábado"];
 const MESES_ES=["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
 function diaDepositoBase(m){
   const id=(m&&m.id)||monthKey(new Date());
-  return Math.min(29,daysInMonth(id));
+  return Math.max(1,daysInMonth(id)-1);
 }
 function fechaDeposito(m){
   const id=(m&&m.id)||monthKey(new Date());
@@ -1094,7 +1092,7 @@ function depositoTexto(m){
   if(n===0) return `¡Hoy depositan tu ahorro! ${d}${aviso}`;
   return `Tu ahorro se depositó el ${d}${aviso} · Hace ${-n} día${-n===1?"":"s"}`;
 }
-// Todo el ahorro se registra en el depósito del día 29. Normaliza los datos viejos
+// Todo el ahorro se registra en el depósito de quincena (fin de mes). Normaliza los datos viejos
 // que tenían parte en q1, sin cambiar el total (por eso el saldo no se mueve).
 function normalizarInv(inv){
   const q1=Number(inv&&inv.q1)||0, q2=Number(inv&&inv.q2)||0;
@@ -2015,7 +2013,7 @@ function buildResumenTexto(m){
   const inv=(m.inversion.q1||0)+(m.inversion.q2||0);
   let t=`FINANZAS ${m.label}\n`;
   t+=`Pagar BBVA: $${fmt(bbva)}\nFijos: $${fmt(fijos)}\nGasto variable: $${fmt(varT)}\nInvertido: $${fmt(inv)}\nRendimiento: $${fmt(rendMensual(m))}\n`;
-  t+=`Depósito de ahorro (día 29): ${depositoLabel(m)}${depositoMovido(m)?` (el ${diaDepositoBase(m)} cae en fin de semana)`:""}\n`;
+  t+=`Depósito de ahorro (quincena): ${depositoLabel(m)}${depositoMovido(m)?` (el ${diaDepositoBase(m)} cae en fin de semana)`:""}\n`;
   t+=`Saldo ahorrado: $${fmt(totalSaved())} (${(totalSaved()/META*100).toFixed(2)}%)\n`;
   t+=`\nMSI:\n`;
   m.msi.forEach(x=>t+=`- ${x.tarjeta} ${x.desc}: $${fmt(x.monto)} (${fmtI(x.pago)}/${fmtI(x.total)})\n`);
@@ -2427,7 +2425,7 @@ function saveMama(){
 function setInv(field,v){
   const m=invSelMonth();
   m.inversion[field]=parseFloat(v)||0;
-  m.inversion.q1=0; // todo el ahorro vive en el depósito del día 29
+  m.inversion.q1=0; // todo el ahorro vive en el depósito de quincena (fin de mes)
   saveState(); renderAll();
 }
 function setRendMes(v){
@@ -2705,7 +2703,7 @@ function pdfMensual(){
   m.deudaMama.forEach(x=>line("  - "+x.desc+": $"+fmt(x.monto)+" ("+x.pago+"/"+x.total+")"));
   line("Apoyo: $"+fmt(m.apoyo));
   line("Inversión",{section:true,gap:6});
-  line("Depósito de ahorro (día 29): "+depositoLabel(m)+(depositoMovido(m)?` (el ${diaDepositoBase(m)} cae en fin de semana)`:""));
+  line("Depósito de ahorro (quincena): "+depositoLabel(m)+(depositoMovido(m)?` (el ${diaDepositoBase(m)} cae en fin de semana)`:""));
   line("Ahorro del mes: $"+fmt(m.inversion.q2||0));
   line("Rendimiento mes (proyección): $"+fmt(rendMensual(m)));
   line("Ganado hasta hoy: $"+fmt(rendAcumulado(m)));
@@ -2969,6 +2967,13 @@ function alinearMesConGastosTg(){
 function irAMesGastosTg(){
   const t=mesConGastosTg();
   if(t && state.months.some(m=>m.id===t)){ state.current=t; saveState(); renderAll(); }
+}
+function ensureDic2026Quincena(){
+  if(!state || !Array.isArray(state.months)) return;
+  const m=state.months.find(x=>x.id==="2026-12"); if(!m) return;
+  if(!m.inversion) m.inversion={q1:0,q2:0,rendimiento:0};
+  const q2=Number(m.inversion.q2)||0;
+  if(q2===0){ m.inversion.q2=22999; m.inversion.q1=0; }
 }
 function ensureMifelCama(){
   if(!state || !state.config) return;
@@ -3247,6 +3252,7 @@ async function importFromBot(silent){
     let shared=null;
     if(sr.ok){ try{ shared=await sr.json(); }catch(e){} }
     const cfgChanges=applySharedConfigFromBot(shared);
+    try{ ensureDic2026Quincena(); }catch(e){}
     try{ ensureMifelCama(); }catch(e){}
     // Si el bot aún no tiene inversión, la sembra con el dispositivo que sí la tiene.
     const mmSeed=syncMonth();
@@ -3256,6 +3262,7 @@ async function importFromBot(silent){
     state.config.lastSync=Date.now();
     state.config.lastSyncError=null;
     if(gres.added||gres.updated) alinearMesConGastosTg();
+    try{ ensureDic2026Quincena(); }catch(e){}
     try{ ensureMifelCama(); }catch(e){}
     saveState(); renderAll(); renderSyncStatus();
     if(!silent){
@@ -3694,7 +3701,7 @@ function init(){
     }
   }
   // la conexión se recupera cifrada del dispositivo (sin pedirla de nuevo)
-  // migración única: todo el ahorro histórico pasa al depósito del día 29.
+  // migración única: todo el ahorro histórico pasa al depósito de quincena.
   // q1+q2 no cambia, así que el saldo sigue siendo exactamente el mismo.
   if(!state.config) state.config={};
   if(!state.config.q1Aq2){
@@ -3890,6 +3897,7 @@ function init(){
     state.config.seedVajillaMamaMeDebeFix2=true;
     state.config.seedVajillaMamaMeDebeFix3=true;
   }
+  ensureDic2026Quincena();
   ensureMifelCama();
   saveState();
   renderAll();
